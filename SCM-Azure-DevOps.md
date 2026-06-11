@@ -1,0 +1,29 @@
+# Azure DevOps
+
+**Actions:** `commit_status` · `pr_comment` (create only) · `label` (add/remove on PRs).
+
+## Authentication
+
+Personal Access Token with *Code (Read & Write)*:
+
+```yaml
+scm:
+  azure_devops:
+    - name: azure
+      enabled: true
+      base_url: https://dev.azure.com
+      secret_name: azure-pat               # Secret key: token
+      genre: tekton                        # status context genre (groups checks in the UI)
+```
+
+> Note: unlike other providers, the Azure instance uses `secret_name` at the top level (no `auth:` block).
+
+## Required annotations
+
+`scm.provider` = instance name; `scm.repo-org` + `scm.repo-project` + `scm.repo-name`; `scm.commit-sha` for statuses; `scm.pr-number` for comments/labels.
+
+## State mapping
+
+`pending`/`running → pending`, `success → succeeded`, `failure → failed`, `error → error`.
+
+The status context is `genre` + the `scm.context` annotation — Azure groups statuses by genre in the PR policy panel.

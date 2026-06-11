@@ -94,6 +94,54 @@ dashboard_url: "https://tekton.example.com"
 # Default: 10000
 dedupe_size: 10000
 
+# Per-handler execution deadline: one slow provider cannot stall the
+# dispatch of an event to the others (default: 10s)
+handler_timeout: 10s
+
+# =============================================================================
+# OUTBOUND HTTP RETRY POLICY (all SCM clients and notifiers)
+# =============================================================================
+# Exponential backoff with jitter. HTTP 429/503 Retry-After headers are
+# honored (capped at max_backoff). 4xx responses other than 429 never retry.
+retry:
+  max_attempts: 4        # total attempts, including the first request
+  initial_backoff: 250ms
+  max_backoff: 30s
+
+# =============================================================================
+# STATE BACKEND (deduplication + accumulator)
+# =============================================================================
+# memory (default): per-pod state — lost on restart, NOT shared between
+#   replicas. Run a single replica, or pick a shared backend below.
+# valkey: any RESP-compatible server (Valkey/KeyDB). A tiny instance with
+#   no persistence is enough.
+# olric: embedded distributed cache — relay pods share state via gossip,
+#   no extra deployment (the Helm chart wires the discovery service).
+store:
+  backend: memory
+  ttl: 1h
+  # valkey:
+  #   address: valkey.tekton-events-relay.svc:6379
+  #   password_file: /etc/secrets/valkey/password
+  #   db: 0
+  #   key_prefix: tekton-events-relay
+  # olric:
+  #   bind_port: 3320
+  #   memberlist_port: 3322
+  #   peers: []            # defaults to the chart's headless gossip service
+
+# =============================================================================
+# DEAD LETTER QUEUE
+# =============================================================================
+# Preserves events that failed with permanent errors (expired token, deleted
+# repo, ...) instead of silently dropping them.
+# Inspect:  GET  /api/v1/dlq
+# Replay:   POST /api/v1/dlq/replay
+dlq:
+  enabled: false
+  # path: /var/lib/tekton-events-relay/dlq.jsonl
+  # max_size_bytes: 10485760
+
 # =============================================================================
 # EVENT FILTER
 # =============================================================================
@@ -884,3 +932,30 @@ notifiers:
         token_file: "/etc/secrets/audit-api-key"
         token_key: "api_key" # Optional: key within JSON/YAML secret file
         header: "X-API-Key"
+
+  # ---------------------------------------------------------------------------
+  # Grafana annotations — deployment markers on dashboards
+  # ---------------------------------------------------------------------------
+  grafana:
+    - name: deploy-markers
+      enabled: false
+      url: https://grafana.example.com
+      auth:
+        token_file: "/etc/secrets/grafana/token"   # service-account token
+      tags: ["deploy"]
+      when: 'isPipelineRun() && event.PipelineName.startsWith("deploy-") && stateIn("success", "failure")'
+      # template: "{{.PipelineName}} {{.State}} ({{.RunName}})"
+
+  # ---------------------------------------------------------------------------
+  # Sentry releases — release + deploy marker on successful runs
+  # (version = CommitSHA, Sentry's recommended scheme)
+  # ---------------------------------------------------------------------------
+  sentry:
+    - name: sentry
+      enabled: false
+      org: my-org
+      projects: ["my-project"]
+      auth:
+        token_file: "/etc/secrets/sentry/token"
+      # base_url: https://sentry.company.example.com   # self-hosted
+      when: 'isPipelineRun() && event.PipelineName.startsWith("deploy-")'

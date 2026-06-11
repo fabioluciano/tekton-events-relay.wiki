@@ -1,272 +1,109 @@
-# CEL Expressions in Tekton Events Relay
+# CEL Expressions
 
-## What is CEL?
+Every action and notifier accepts a `when` expression in [CEL](https://github.com/google/cel-spec). The expression must return a boolean; the handler only runs when it evaluates to `true`. An empty/absent `when` means "always".
 
-**CEL** (Common Expression Language) is a simple, safe, and efficient expression language developed by Google. It's commonly used in policy engines, event filters, and configuration systems because it:
-
-- Evaluates expressions safely without arbitrary code execution
-- Supports logical operations, comparisons, and helper functions
-- Is easy to read and write for non-programmers
-- Integrates seamlessly with event-driven systems
-
-In **Tekton Events Relay**, CEL expressions enable you to filter and route events based on properties like resource type, pipeline state, repository information, and more.
-
-## Available Event Fields
-
-When writing CEL expressions in Tekton Events Relay, you have access to the `event` object with the following fields:
-
-### Core Event Properties
-
-| Field | Type | Description |
-|-------|------|-------------|
-| `event.Resource` | string | Type of resource: `"pipelinerun"`, `"taskrun"`, or `"customrun"` |
-| `event.State` | string | Event state: `"success"`, `"failure"`, `"timeout"`, `"pending"`, or `"unknown"` |
-| `event.RunName` | string | Name of the run (PipelineRun, TaskRun, or CustomRun) |
-| `event.RunID` | string | Unique identifier for the run |
-| `event.Namespace` | string | Kubernetes namespace where the run is executing |
-| `event.Context` | string | Additional context information about the event |
-| `event.Description` | string | Human-readable description of the event |
-| `event.CommitSHA` | string | Git commit SHA associated with the event |
-| `event.Provider` | string | SCM provider: `"github"`, `"gitlab"`, `"gitea"`, `"bitbucket"`, `"azure"`, etc. |
-
-### Task/Pipeline Properties
-
-| Field | Type | Description |
-|-------|------|-------------|
-| `event.TaskName` | string | Name of the Task being executed |
-| `event.PipelineName` | string | Name of the Pipeline |
-| `event.EventListenerName` | string | Name of the EventListener that received this event |
-| `event.IsFinally` | boolean | Whether this is a finally task (runs after pipeline completion) |
-
-### Repository Properties
-
-Accessible via the `event.Repo` nested object:
-
-| Field | Type | Description |
-|-------|------|-------------|
-| `event.Repo.Owner` | string | Repository owner/organization |
-| `event.Repo.Name` | string | Repository name |
-| `event.Repo.ID` | string | Repository ID (platform-specific) |
-| `event.Repo.Workspace` | string | Workspace or team name (Bitbucket) |
-| `event.Repo.Project` | string | Project identifier (Azure DevOps, GitLab) |
-| `event.Repo.Org` | string | Organization name (GitHub) |
-
-### Change/PR/Issue Properties
-
-| Field | Type | Description |
-|-------|------|-------------|
-| `event.PRNumber` | integer | Pull Request/Merge Request number (0 if not a PR event) |
-| `event.IssueNumber` | integer | Issue number (0 if not an issue event) |
-
-## CEL Operators
-
-CEL supports standard comparison and logical operators:
-
-| Operator | Usage | Example |
-|----------|-------|---------|
-| `==` | Equality | `event.State == "success"` |
-| `!=` | Inequality | `event.Namespace != "test"` |
-| `&&` | Logical AND | `event.State == "failure" && event.Resource == "pipelinerun"` |
-| `\|\|` | Logical OR | `event.Provider == "github" \|\| event.Provider == "gitlab"` |
-| `in` | Membership test | `event.State in ["success", "failure"]` |
-| `!` | Logical NOT | `!event.IsFinally` |
-| `>`, `<`, `>=`, `<=` | Comparisons | `event.PRNumber > 0` |
-
-## CEL Helper Functions
-
-### stateIn()
-
-A custom helper function that simplifies checking multiple states:
-
-```cel
-stateIn("success", "failure")
+```yaml
+when: 'event.Namespace == "production" && stateIn("failure", "error")'
 ```
 
-This is equivalent to:
+Expressions are compiled at startup (and on [hot reload](Operations#configuration-hot-reload)) — an invalid expression fails fast, never at event time.
 
-```cel
-event.State in ["success", "failure"]
+## The `event` object
+
+All fields of the neutral event are available under `event.`:
+
+| Field | Type | Notes |
+|---|---|---|
+| `event.Resource` | string | `taskrun`, `pipelinerun`, `customrun`, `eventlistener` |
+| `event.State` | string | `pending`, `running`, `success`, `failure`, `error`, `canceled`, `done` |
+| `event.Provider` | string | From the [`scm.provider` annotation](Annotations) |
+| `event.RunName` / `event.RunID` | string | Resource name / UID |
+| `event.Namespace` | string | Kubernetes namespace |
+| `event.PipelineName` / `event.TaskName` | string | Referenced Pipeline/Task spec names |
+| `event.PipelineTaskName` | string | Task name *within* the pipeline |
+| `event.PipelineDisplayName` / `event.TaskDisplayName` | string | Display names, if set |
+| `event.TriggerName` / `event.EventListenerName` | string | Tekton Triggers metadata |
+| `event.TaskCount` | int | Child tasks of a PipelineRun |
+| `event.CommitSHA` | string | |
+| `event.Context` / `event.Description` / `event.TargetURL` | string | Check name / human message / dashboard link |
+| `event.APIBaseURL` | string | Per-run API override |
+| `event.Repo.Owner` / `.Name` / `.ID` / `.Workspace` / `.Project` / `.Org` | string | Repository identifiers |
+| `event.PRNumber` / `event.IssueNumber` / `event.DiscussionNumber` | int | `0` when absent |
+| `event.IsFinallyTask` | bool | Task belongs to a `finally` block |
+| `event.SCMEventType` | string | Originating webhook type (`push`, `pull_request`, …) when known |
+| `event.Results` | map[string]string | Tekton results by name, e.g. `event.Results["IMAGE_DIGEST"]` |
+| `event.StartedAt` / `event.FinishedAt` | timestamp | Comparable: `event.FinishedAt > event.StartedAt` |
+
+Plus the CEL standard library: `startsWith()`, `endsWith()`, `contains()`, `matches()` (RE2), `in`, arithmetic, ternaries, etc.
+
+## Built-in macros
+
+Shorthand helpers that expand to common checks:
+
+| Macro | Expands to |
+|---|---|
+| `isTaskRun()` / `isPipelineRun()` / `isCustomRun()` / `isEventListener()` | `event.Resource == "…"` |
+| `isPR()` | `event.PRNumber != 0` |
+| `isIssue()` | issue number set, PR and discussion unset |
+| `isDiscussion()` | `event.DiscussionNumber != 0` |
+| `isFinallyTask()` | `event.IsFinallyTask == true` |
+| `isPushEvent()` / `isPREvent()` / `isIssueEvent()` / `isCommentEvent()` | `event.SCMEventType == "push" / "pull_request" / "issues" / "issue_comment"` |
+| `stateIn("a", "b", …)` | `event.State in ["a", "b", …]` |
+
+## Recipes
+
+Only production failures:
+
+```yaml
+when: 'event.Namespace == "production" && stateIn("failure", "error")'
 ```
 
-## Examples
+Terminal states of pipeline runs (skip per-task noise):
 
-### 1. Filter by Resource Type
-
-Only process TaskRuns:
-
-```cel
-event.Resource == "taskrun"
+```yaml
+when: 'isPipelineRun() && stateIn("success", "failure", "error", "canceled")'
 ```
 
-Only process PipelineRuns:
+PRs of one team's repos:
 
-```cel
-event.Resource == "pipelinerun"
+```yaml
+when: 'isPR() && (event.Repo.Owner == "payments" || event.Repo.Name.startsWith("pay-"))'
 ```
 
-### 2. Exclude Finally Tasks
+Deploy pipelines only:
 
-Skip events from finally tasks:
-
-```cel
-!event.IsFinally
+```yaml
+when: 'isPipelineRun() && event.PipelineName.matches("^deploy-.*")'
 ```
 
-### 3. Only Process Failures
+Skip `finally` cleanup tasks:
 
-Route failed events to alerting:
-
-```cel
-event.State == "failure"
+```yaml
+when: 'isTaskRun() && !isFinallyTask()'
 ```
 
-### 4. Only Process Pull Requests
+Only when the pipeline produced an image:
 
-Trigger only on PR-related events:
-
-```cel
-event.PRNumber != 0
+```yaml
+when: 'event.Results["IMAGE_DIGEST"] != ""'
 ```
 
-### 5. Success or Failure States
+Per-team Slack routing (one notifier instance per team):
 
-Process both successful and failed runs:
-
-```cel
-stateIn("success", "failure")
+```yaml
+notifiers:
+  slack:
+    - name: payments-alerts
+      channel: "#payments-alerts"
+      when: 'event.Repo.Owner == "payments" && stateIn("failure", "error")'
+    - name: platform-alerts
+      channel: "#platform-alerts"
+      when: 'event.Repo.Owner == "platform" && stateIn("failure", "error")'
 ```
 
-Equivalent to:
+## Pitfalls
 
-```cel
-event.State in ["success", "failure"]
-```
-
-### 6. Namespace Filtering
-
-Only process events from production namespace:
-
-```cel
-event.Namespace == "production"
-```
-
-### 7. GitHub-Only Events
-
-Route GitHub events differently:
-
-```cel
-event.Provider == "github"
-```
-
-### 8. Specific Pipeline
-
-Only process runs from the deploy pipeline:
-
-```cel
-event.PipelineName == "deploy"
-```
-
-### 9. Combine Multiple Conditions
-
-Process only failed TaskRuns in production:
-
-```cel
-event.Resource == "taskrun" && event.State == "failure" && event.Namespace == "production"
-```
-
-### 10. Repository Owner Filter
-
-Only process events from specific organizations:
-
-```cel
-event.Repo.Owner == "my-org"
-```
-
-### 11. PR from Main Branch Repository
-
-Combined check for PR events with specific repo:
-
-```cel
-event.PRNumber > 0 && event.Repo.Name == "infra" && event.Provider == "github"
-```
-
-### 12. Exclude Specific Task
-
-Skip events from cleanup tasks:
-
-```cel
-event.TaskName != "cleanup"
-```
-
-### 13. Multiple Providers
-
-Accept events from GitHub or GitLab:
-
-```cel
-event.Provider == "github" || event.Provider == "gitlab"
-```
-
-### 14. Issue or PR Events
-
-Process any code change event (PR or Issue):
-
-```cel
-event.PRNumber != 0 || event.IssueNumber != 0
-```
-
-### 15. Commit-Based Filtering
-
-Only process specific commits:
-
-```cel
-event.CommitSHA == "abc123def456"
-```
-
-## Best Practices
-
-1. **Be Specific**: Use precise conditions to avoid unexpected event routing
-   ```cel
-   // Good: Clear and specific
-   event.Resource == "pipelinerun" && event.Namespace == "production"
-   
-   // Avoid: Too broad
-   event.State != "unknown"
-   ```
-
-2. **Use Helper Functions**: Prefer `stateIn()` for readability when checking multiple states
-   ```cel
-   // Good: Clear intent
-   stateIn("success", "failure")
-   
-   // Less clear
-   event.State in ["success", "failure"]
-   ```
-
-3. **Combine with Logical Operators**: Chain conditions logically
-   ```cel
-   // Good: Clear precedence
-   (event.State == "failure" && event.Resource == "taskrun") || event.IsFinally
-   
-   // Harder to follow
-   event.State == "failure" && event.Resource == "taskrun" || event.IsFinally
-   ```
-
-4. **Document Complex Filters**: Add comments explaining non-obvious conditions
-   ```cel
-   // Production PipelineRuns excluding finally tasks
-   event.Namespace == "production" && event.Resource == "pipelinerun" && !event.IsFinally
-   ```
-
-## Integration Points
-
-CEL expressions can be used in:
-
-- **EventListener Interceptors**: Filter events before triggering Tekton runs
-- **Event Routing Rules**: Direct events to different notification channels
-- **Conditional Pipelines**: Gate pipeline execution based on event properties
-- **Notification Filters**: Decide which events generate alerts or messages
-
-## References
-
-- [CEL Specification](https://github.com/google/cel-spec)
-- [CEL Go Implementation](https://github.com/google/cel-go)
+- **Quote the whole expression in YAML** (single quotes) — inner string literals use double quotes.
+- States are lowercase strings: `"failure"`, not `"Failed"`.
+- `event.PRNumber` is an `int` — compare with numbers (`!= 0`), or just use `isPR()`.
+- `matches()` is RE2: no lookaheads/backreferences.

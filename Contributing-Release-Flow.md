@@ -1,78 +1,37 @@
-# Release Flow
+# Contributing & Release Flow
 
-This project uses [semantic-release](https://semantic-release.gitbook.io/) with [Conventional Commits](https://www.conventionalcommits.org/) to automate versioning, changelogs, and publishing.
-
-## Branch Model
-
-| Branch pattern | Channel | Version format | Purpose |
-|----------------|---------|----------------|---------|
-| `main` | stable | `X.Y.Z` | Production releases |
-| `preview/**`, `preview-*` | preview | `X.Y.Z-preview.N` | Next release candidates |
-| `beta/**`, `beta-*` | beta | `X.Y.Z-beta.N` | Unstable features |
-| `alpha/**`, `alpha-*` | alpha | `X.Y.Z-alpha.N` | Experimental work |
-| `N.x`, `N.N.x` | — | backport patch | LTS / maintenance |
-
-### Promotion flow
-
-```
-alpha/* → beta/* → preview/* → main
-```
-
-Each merge upward triggers a new pre-release. Merging into `main` publishes the final stable release.
-
-## Creating branches
+## Development
 
 ```bash
-# preview release for an upcoming feature
-git checkout main && git pull
-git checkout -b preview/my-feature
-git push origin preview/my-feature
-
-# beta for early testing
-git checkout -b beta/my-feature
-git push origin beta/my-feature
-
-# alpha for experiments
-git checkout -b alpha/my-experiment
-git push origin alpha/my-experiment
-
-# maintenance branch (created once after a major release)
-git checkout v1.x.x-tag
-git checkout -b 1.x
-git push origin 1.x
+git clone --recurse-submodules https://github.com/fabioluciano/tekton-events-relay
+cd tekton-events-relay
+go build ./...
+go test ./... -short      # full suite needs the wiki submodule (example-config tests)
 ```
 
-## Commit types and version bumps
+Tooling is pinned via `.mise.toml`; pre-commit hooks (`.pre-commit-config.yaml`) run gofmt, golangci-lint, yamllint, kubeconform and kube-linter.
 
-| Commit prefix | Bump | Example |
-|---------------|------|---------|
-| `feat:` | minor | `feat: add Discord notifier` |
-| `fix:` | patch | `fix: resolve webhook URL path` |
-| `perf:` | patch | `perf: reduce allocations in dispatcher` |
-| `refactor:` | patch | `refactor: simplify CEL evaluator` |
-| `feat!:` or `BREAKING CHANGE:` | major | `feat!: rename config field` |
-| `docs:`, `chore:`, `ci:`, `style:`, `test:` | none | no release |
+Conventions:
 
-## What happens on each push
+- **Conventional Commits** (`feat:`, `fix:`, `chore:`…) — they drive versioning; a commit template lives in `.gitmessage`.
+- Tests are mandatory and must pass with `-race`; external APIs are always mocked (httptest / miniredis) — no test may call a real service.
+- New config keys ship with `values.yaml` defaults **and** `values.schema.json` entries in the same PR.
+- New behavior goes behind a flag whose default preserves current behavior.
 
-1. **`release` job** — runs `semantic-release`, computes the next version based on commits since the last release, creates the Git tag, generates `CHANGELOG.md`, and publishes the GitHub Release.
-2. **`docker` job** — builds and pushes the container image to `ghcr.io/fabioluciano/tekton-events-relay`.
-3. **`helm` job** — packages and pushes the Helm chart to `oci://ghcr.io/fabioluciano/charts/tekton-events-relay`.
+## CI
 
-Jobs 2 and 3 run in parallel and only when a new version was actually published.
+Every PR runs Go build/test/lint (`ci-go`), Docker build (`ci-docker`), Helm lint + kubeconform (`ci-helm`) and CodeQL.
 
-## Docker tags per release type
+## Releases
 
-| Release | Tags pushed |
-|---------|-------------|
-| `main` → `0.1.0` | `0.1.0`, `2.3`, `2`, `latest` |
-| `preview/*` → `0.1.0-preview.1` | `0.1.0-preview.1`, `preview` |
-| `beta/*` → `0.1.0-beta.1` | `0.1.0-beta.1`, `beta` |
-| `alpha/*` → `0.1.0-alpha.1` | `0.1.0-alpha.1`, `alpha` |
+Releases are fully automated with **semantic-release** on merges to `main`:
 
-The floating channel tag (`preview`, `beta`, `alpha`) always points to the latest pre-release in that channel — useful for staging environments that want to track the latest without updating the tag manually.
+1. Commit messages determine the next semver (fix → patch, feat → minor, `!`/`BREAKING CHANGE` → major).
+2. The pipeline tags, generates the changelog, builds the multi-arch image and Helm chart, and publishes both to `ghcr.io`.
+3. Artifacts are **Cosign-signed** (keyless OIDC, logged in Rekor) — verification commands are in the README.
 
-## No release is published when
+Nothing manual: no version bumps in PRs, no hand-written changelog entries.
 
-- Commits since the last tag are only `docs:`, `chore:`, `ci:`, `style:`, or `test:`.
-- The push is to a branch not listed in the release configuration.
+## Wiki
+
+This wiki is a git submodule (`wiki/`) of the main repo. The repo's test suite parses [`examples/config.yaml`](https://github.com/fabioluciano/tekton-events-relay/wiki/examples/config.yaml) — keep it valid (`tekton-events-relay --validate --config wiki/examples/config.yaml`) when editing.

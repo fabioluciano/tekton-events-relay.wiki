@@ -1,0 +1,40 @@
+# GitLab
+
+Supports gitlab.com (`variant: saas`) and self-managed (`variant: self-managed`) — the variant is descriptive; the API is the same.
+
+**Actions:** `commit_status` (shows in the MR pipeline widget) · `pr_comment` (MR notes, supports [`mode: upsert`](Actions#idempotent-comments-mode-upsert)) · `commit_comment` · `deployment_status` (Environments page) · `label` (add/remove — single atomic update call, labels auto-created).
+
+## Authentication
+
+**Personal/project access token** with `api` scope:
+
+```yaml
+scm:
+  gitlab:
+    - name: gitlab
+      variant: saas
+      enabled: true
+      base_url: https://gitlab.com/api/v4
+      auth:
+        secret_name: gitlab-token        # Secret key: token
+```
+
+**OAuth2 client credentials** (self-managed enterprise):
+
+```yaml
+      auth:
+        oauth2:
+          client_id_secret_name: gitlab-oauth2     # keys: client_id, client_secret
+          client_secret_secret_name: gitlab-oauth2
+          token_url: https://gitlab.company.example.com/oauth/token
+```
+
+## Required annotations
+
+`scm.provider` = instance name; project identified by `scm.repo-id` (numeric ID, preferred) **or** `scm.repo-owner` + `scm.repo-name` (path); `scm.commit-sha` for statuses/commit comments/deployments; `scm.pr-number` carries the **MR IID** for notes/labels.
+
+## Notes
+
+- `deployment_status` creates deployments on the **Environments** page; environment = `scm.context` annotation (default `production`). `pending` events are skipped (GitLab's API starts at `running`).
+- MR notes in `upsert` mode converge to a single self-updating note per run.
+- Skipped events (missing SHA / unidentifiable project) are logged at warn level with the reason.

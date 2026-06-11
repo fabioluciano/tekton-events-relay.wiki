@@ -1,45 +1,59 @@
 # Tekton Events Relay
 
-Welcome to Tekton Events Relay — a Kubernetes-native event relay that translates Tekton PipelineRun events into notifications across your favorite platforms. Built for DevOps teams who need real-time visibility into their Tekton CI/CD workflows.
+**Tekton emits CloudEvents. Your platforms get updated. Automatically.**
 
-## Navigation
+Tekton Events Relay is a production-ready CloudEvents bridge that turns Tekton `PipelineRun`/`TaskRun` events into commit statuses, PR comments, labels, deployments and chat notifications — across **6 SCM platforms** and **8 notification channels**, with CEL-based routing and Go-template customization.
 
-### Getting Started
-- [Installation](./Installation.md)
-- [Configuration Reference](./Configuration-Reference.md)
+```mermaid
+flowchart LR
+    TK[Tekton Pipelines] -- CloudEvents --> R{{Tekton Events Relay}}
+    R -- statuses · comments · labels · deployments --> SCM[GitHub · GitLab · Gitea<br/>Bitbucket · Azure DevOps · SourceHut]
+    R -- notifications --> CHAT[Slack · Teams · Discord]
+    R -- alerts & markers --> OPS[PagerDuty · Datadog<br/>Grafana · Sentry]
+    R -- JSON payloads --> HOOK[Generic Webhooks]
+```
 
-### Architecture
-- [Architecture](./Architecture.md)
+## Why use it?
 
-### SCM Providers
-- [GitHub](./scm/GitHub.md)
-- [GitLab](./scm/GitLab.md)
-- [Bitbucket](./scm/Bitbucket.md)
-- [Azure DevOps](./scm/Azure-DevOps.md)
-- [Gitea](./scm/Gitea.md)
-- [SourceHut](./scm/SourceHut.md)
+Without the relay, reporting CI status means adding notification `Task`s and `finally` blocks to **every pipeline**, duplicating credentials and API logic everywhere. With the relay, pipelines stay clean: one deployment, one config, and routing decisions live in [CEL expressions](CEL-Expressions) — not in pipeline YAML.
 
-### Notifiers
-- [Slack](./notifiers/Slack.md)
-- [Teams](./notifiers/Teams.md)
-- [Discord](./notifiers/Discord.md)
-- [PagerDuty](./notifiers/PagerDuty.md)
-- [Datadog](./notifiers/Datadog.md)
-- [Webhook](./notifiers/Webhook.md)
+The only integration contract is a set of [annotations](Annotations) on your `PipelineRun`s (set once in your `TriggerTemplate`). **No extra Tasks, steps, sidecars or results required.**
 
-### Advanced
-- [CEL Expressions](./CEL-Expressions.md)
-- [Examples](./Examples.md)
+## Start here
 
-### Help
-- [Troubleshooting](./Troubleshooting.md)
+| I want to… | Go to |
+|---|---|
+| Get it running in 10 minutes | [Quickstart](Quickstart) |
+| Install and tune the Helm chart | [Installation](Installation) |
+| Understand the annotation contract | [Annotations](Annotations) |
+| See every config option | [Configuration Reference](Configuration-Reference) |
+| Pick actions per provider | [Actions](Actions) |
+| Filter and route events | [CEL Expressions](CEL-Expressions) |
+| Customize messages | [Templates](Templates) |
+| Run it in production | [Operations](Operations) · [Observability](Observability) |
+| Understand the internals | [Architecture](Architecture) |
+| Fix something | [Troubleshooting](Troubleshooting) |
 
-### Contributing
-- [Release Flow](./Contributing-Release-Flow.md)
+## Capability matrix
 
-## Quick Links
+| Action | GitHub | GitLab | Gitea | Bitbucket | Azure DevOps | SourceHut |
+|---|:-:|:-:|:-:|:-:|:-:|:-:|
+| `commit_status` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| `commit_comment` | ✅ | ✅ | — | — | — | — |
+| `pr_comment` (+ upsert) | ✅ | ✅ | ✅ | ✅* | ✅ | — |
+| `issue_comment` | ✅ | — | ✅ | — | — | — |
+| `discussion_comment` | ✅ | — | — | — | — | — |
+| `check_run` | ✅ | — | — | — | — | — |
+| `deployment_status` | ✅ | ✅ | — | — | — | — |
+| `label` (add/remove) | ✅ | ✅ | ✅ | — | ✅ | — |
 
-- **[GitHub Repository](https://github.com/fabioluciano/tekton-events-relay)** — Source code and issue tracking
-- **[Helm Chart](https://github.com/fabioluciano/tekton-events-relay/tree/main/charts/tekton-events-relay)** — Kubernetes deployment
-- **[Example Config](./examples/config.yaml)** — Full annotated configuration sample
+\* Bitbucket Cloud supports `mode: upsert`; Bitbucket Server falls back to `create`.
 
+**Notifiers:** [Slack, Microsoft Teams, Discord, PagerDuty, Datadog, Grafana annotations, Sentry releases and generic Webhooks](Notifiers).
+
+## Production-ready by default
+
+- **Reliability** — exponential-backoff retries with jitter and `Retry-After` awareness, per-handler timeouts, HTTP 503 back-pressure, [dead letter queue with replay](Operations#dead-letter-queue).
+- **Correctness** — event deduplication, [idempotent comments (`mode: upsert`)](Actions#idempotent-comments-mode-upsert), pluggable [state backends](Operations#state-backends) (memory / Valkey / Olric) for multi-replica deployments.
+- **Operations** — [hot configuration reload](Operations#configuration-hot-reload), rich `/readyz`, Prometheus metrics, OpenTelemetry tracing.
+- **Security** — HMAC webhook validation with replay protection, native TLS, custom CA support, Cosign-signed releases.

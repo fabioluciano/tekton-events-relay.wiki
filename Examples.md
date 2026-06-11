@@ -1,133 +1,171 @@
 # Examples
 
-Real-world configuration examples for Tekton Events Relay.
+Real-world configurations, ready to adapt. The [full annotated config](https://github.com/fabioluciano/tekton-events-relay/wiki/examples/config.yaml) shows every field.
 
-## Complete Configuration Reference
+## The standard PR feedback loop
 
-For a comprehensive example showing **all available configuration fields** with detailed comments and explanations, see:
-
-**[`examples/config.yaml`](examples/config.yaml)**
-
-This file demonstrates:
-- HTTP server configuration (ports, timeouts, rate limits, authentication)
-- Event filtering and accumulation settings
-- All 6 SCM provider configurations (GitHub, GitLab, Bitbucket, Azure DevOps, Gitea, SourceHut)
-- All 6 notifier integrations (Slack, Teams, Discord, PagerDuty, Datadog, Generic Webhook)
-- Action types, CEL expressions, and Go templates
-- Authentication patterns (tokens, GitHub App, HMAC, OAuth)
-- Observability settings (logging, metrics, tracing)
-
----
-
-## Quick Start Examples
-
-### GitHub Commit Status
+One self-updating summary comment + granular required checks + lifecycle labels:
 
 ```yaml
 scm:
   github:
-    - name: main-instance
+    - name: github
       enabled: true
-      auth:
-        secret_file: /etc/secrets/github-token
+      auth: { secret_name: github-token }
       actions:
-        - name: commit-status
+        - name: task-checks
           type: commit_status
           enabled: true
-          when: 'event.Resource == "pipelinerun"'
+          context_per_task: true            # tekton/ci/build, tekton/ci/test, ...
+          when: 'isTaskRun() && !isFinallyTask()'
+
+        - name: pipeline-check
+          type: commit_status
+          enabled: true
+          when: 'isPipelineRun()'
+
+        - name: pr-summary
+          type: pr_comment
+          enabled: true
+          mode: upsert                      # one comment, updated in place
+          when: 'isPR() && isPipelineRun() && stateIn("running", "success", "failure")'
+          template: |
+            ### {{ ternary "🔄" (ternary "✅" "❌" (eq .State "success")) (eq .State "running") }} Pipeline `{{.PipelineName}}` — {{.State}}
+            **Commit:** `{{ .CommitSHA | trunc 8 }}` · {{ if .TargetURL }}[logs]({{.TargetURL}}){{ end }}
+
+        - name: ci-labels
+          type: label
+          enabled: true
+          when: 'isPR() && isPipelineRun() && stateIn("running", "success", "failure", "error")'
+          labels:
+            add: ["ci::{{.State}}"]
+            remove: ["ci::running", "ci::success", "ci::failure", "ci::error"]
 ```
 
-### Slack Notifications for Failures
+## Production failures → Slack, everything else silent
 
 ```yaml
 notifiers:
   slack:
-    - name: failures
+    - name: prod-alerts
       enabled: true
-      webhook_url_file: /etc/secrets/slack-webhook
-      channel: "#ci-alerts"
-      when: 'event.State == "failure"'
+      secret_name: slack-webhook
+      channel: "#prod-alerts"
+      when: 'event.Namespace == "production" && isPipelineRun() && stateIn("failure", "error")'
       template: |
-        :x: *Pipeline Failed*
-        *Run:* {{.RunName}}
-        *Commit:* {{.CommitSHA}}
-        {{if .TargetURL}}<{{.TargetURL}}|View Logs>{{end}}
+        :rotating_light: *{{.PipelineName}}* failed in *{{.Namespace}}*
+        Run `{{.RunName}}` · Commit `{{ .CommitSHA | trunc 8 }}`
+        {{if .TargetURL}}<{{.TargetURL}}|View logs>{{end}}
 ```
 
-### Production Deployment Status
+## Deploy visibility: Environments + Grafana + Sentry
 
 ```yaml
 scm:
   github:
-    - name: main
+    - name: github
       enabled: true
+      auth: { secret_name: github-token }
       actions:
-        - name: deployment-status
+        - name: deployments
           type: deployment_status
           enabled: true
-          when: 'event.PipelineName.startsWith("deploy-") && stateIn("running", "success", "failure")'
-          filter:
-            pipelines:
-              allow: ["deploy-production"]
+          when: 'isPipelineRun() && event.PipelineName.startsWith("deploy-")'
+
+notifiers:
+  grafana:
+    - name: deploy-markers
+      enabled: true
+      url: https://grafana.company.example.com
+      secret_name: grafana-token
+      when: 'isPipelineRun() && event.PipelineName.startsWith("deploy-") && stateIn("success", "failure")'
+  sentry:
+    - name: sentry
+      enabled: true
+      org: acme
+      projects: ["api"]
+      secret_name: sentry-token
+      when: 'isPipelineRun() && event.PipelineName.startsWith("deploy-")'
 ```
 
----
+Set the environment per run with the `tekton.dev/tekton-events-relay.scm.context` annotation (`staging`, `production`, …).
 
-## Common Patterns
+## Exporting to Apache DevLake
 
-### Multi-Provider Setup
+Engineering metrics (DORA & friends) belong in DevLake — feed it with the webhook notifier and a gojq `transform` matching DevLake's deployments webhook schema:
 
-Configure multiple SCM providers simultaneously:
+```yaml
+notifiers:
+  webhook:
+    - name: devlake-deployments
+      enabled: true
+      url_secret_name: devlake-webhook       # https://devlake/.../plugins/webhook/<id>/deployments
+      when: 'isPipelineRun() && event.PipelineName.startsWith("deploy-") && stateIn("success", "failure")'
+      transform: |
+        {
+          deploymentCommits: [{
+            repoUrl: ("https://github.com/" + .repo.owner + "/" + .repo.name),
+            refName: .commit_sha,
+            startedDate: .started_at,
+            finishedDate: .finished_at
+          }],
+          id: .run_id,
+          result: (if .state == "success" then "SUCCESS" else "FAILURE" end),
+          startedDate: .started_at,
+          finishedDate: .finished_at
+        }
+```
+
+## Multi-platform simultaneously
+
+Instances are independent — one event can update GitHub *and* a self-managed GitLab *and* page on-call:
 
 ```yaml
 scm:
   github:
-    - name: cloud
+    - name: github
       enabled: true
-      base_url: https://api.github.com
-      # ...
-  
+      auth: { secret_name: github-token }
+      actions: [{ name: status, type: commit_status, enabled: true }]
   gitlab:
-    - name: self-hosted
+    - name: gitlab-internal
+      variant: self-managed
       enabled: true
-      base_url: https://gitlab.company.com/api/v4
-      # ...
+      base_url: https://gitlab.corp.example.com/api/v4
+      auth: { secret_name: gitlab-token }
+      actions: [{ name: status, type: commit_status, enabled: true }]
+
+notifiers:
+  pagerduty:
+    - name: oncall
+      enabled: true
+      secret_name: pd-key
+      severity: critical
+      when: 'event.Namespace == "production" && stateIn("failure", "error")'
 ```
 
-### Event Filtering with CEL
+Each run picks its target via the `scm.provider` annotation (`github` or `gitlab-internal`).
 
-Target specific pipelines, namespaces, or states:
+## Pipeline summary with the accumulator
+
+Batch all TaskRun results into a single PR comment posted when the PipelineRun finishes:
 
 ```yaml
-when: 'event.Namespace == "production" && event.State == "failure"'
-when: 'event.PipelineName.startsWith("release-") && stateIn("success", "failure")'
-when: 'event.Resource == "taskrun" && event.TaskName.contains("security-scan")'
+accumulator:
+  enabled: true
+  ttl: 5m
+  max_size: 200
+  provider:
+    name: github          # a registered pr_comment-capable instance
+
+scm:
+  github:
+    - name: github
+      enabled: true
+      auth: { secret_name: github-token }
+      actions:
+        - name: pr-comment
+          type: pr_comment
+          enabled: true
+          mode: upsert     # summaries converge to one comment
 ```
-
-### Template Customization
-
-Customize notification messages with Go templates:
-
-```yaml
-template: |
-  ## Pipeline {{.State}}
-  
-  | Field | Value |
-  |-------|-------|
-  | Run | {{.RunName}} |
-  | Pipeline | {{.PipelineName}} |
-  | Namespace | {{.Namespace}} |
-  | Commit | {{.CommitSHA}} |
-  | Repo | {{.Repo.Owner}}/{{.Repo.Name}} |
-  
-  {{if .TargetURL}}[View Dashboard]({{.TargetURL}}){{end}}
-```
-
----
-
-## See Also
-
-- [Installation Guide](Installation) — Deploy to Kubernetes
-- [Configuration Reference](Configuration-Reference) — All configuration options
-- [CEL Expressions](CEL-Expressions) — Event filtering and routing
-- [Architecture](Architecture) — System design and components

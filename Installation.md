@@ -1,350 +1,109 @@
-# Installation Guide
+# Installation
 
-This guide covers installing tekton-events-relay in your Kubernetes cluster using Helm, configuring Tekton to send events, and setting up local development.
-
-## Prerequisites
-
-Before installing tekton-events-relay, ensure you have:
-
-- **Kubernetes 1.24+** - Check with `kubectl version --short`
-- **Tekton Pipelines 0.50+** - Verify with `kubectl get ns tekton-pipelines`
-- **Helm 3.x** - Install from [helm.sh](https://helm.sh/docs/intro/install/)
-- **kubectl** configured to access your cluster
-
-## Helm Installation
-
-### 1. Add the Helm Repository
-
-The chart is hosted on GitHub Container Registry (GHCR):
+The supported install method is the Helm chart, published as an OCI artifact (Cosign-signed):
 
 ```bash
-helm repo add tekton-events-relay oci://ghcr.io/fabioluciano/charts
-helm repo update
+helm install tekton-events-relay \
+  oci://ghcr.io/fabioluciano/charts/tekton-events-relay \
+  --namespace tekton-events-relay --create-namespace \
+  -f values.yaml
 ```
 
-### 2. Create Values File
+The chart renders your `config:` values into the application ConfigMap, mounts the referenced Secrets at the conventional paths, and wires probes, ServiceMonitor, PodDisruptionBudget, HPA and NetworkPolicy. A `values.schema.json` validates your values at install time — typos fail `helm install`, not the pod.
 
-Create a `values.yaml` file with your configuration. Here's a full example with GitHub and Slack integrations:
+## A realistic values file
 
 ```yaml
-replicaCount: 2
+replicaCount: 1            # >1 requires config.store.backend valkey/olric — see Operations
 
-image:
-  repository: ghcr.io/fabioluciano/tekton-events-relay
-  pullPolicy: IfNotPresent
-  tag: ""  # defaults to chart appVersion
-
-# Server configuration
 config:
-  server:
-    addr: ":8080"
-    read_timeout_sec: 10
-    write_timeout_sec: 10
-    shutdown_timeout_sec: 30
-    max_body_size: 1048576  # 1MB
-
   dashboard_url: "https://tekton.company.example.com"
-  dedupe_size: 10000
 
-  logging:
-    level: "info"
-    verbose:
-      caller: false
-      http_calls: false
-      payloads: false
-
-  # Event filtering
-  filter:
-    allow_taskrun: true
-    allow_pipelinerun: true
-    allow_customrun: false
-    allow_eventlistener: false
-    ignore_unknown: true
-
-  # GitHub SCM provider
   scm:
     github:
-      - name: default
+      - name: github       # matched by the scm.provider annotation
         enabled: true
-        base_url: "https://api.github.com"
         auth:
-          secret_file: /etc/secrets/github-token
+          secret_name: github-token        # Secret with key "token"
         actions:
-          - name: commit-status
+          - name: ci-status
             type: commit_status
             enabled: true
-            when: 'event.Resource == "pipelinerun"'
-          - name: pr-comment
+          - name: pr-summary
             type: pr_comment
             enabled: true
-            when: 'stateIn("success", "failure")'
+            mode: upsert
+            when: 'isPipelineRun() && stateIn("success", "failure")'
             template: |
               ## Pipeline {{.State}}
-              **Run:** {{.RunName}}
-              **Commit:** {{.CommitSHA}}
-              {{if .TargetURL}}[View Results]({{.TargetURL}}){{end}}
+              **Run:** {{.RunName}} · `{{ .CommitSHA | trunc 8 }}`
 
-  # Slack notifier
   notifiers:
     slack:
-      - name: main-channel
+      - name: prod-alerts
         enabled: true
-        webhook_url_file: /etc/secrets/slack-webhook
-        channel: "#ci-notifications"
-        username: "Tekton CI"
-        icon_emoji: ":robot_face:"
-        when: 'event.State == "failure" || event.State == "error"'
-        template: |
-          :warning: *Pipeline {{.State}}*
-          *Run:* `{{.RunName}}`
-          *Commit:* `{{.CommitSHA}}`
-          {{if .TargetURL}}<{{.TargetURL}}|View in Dashboard>{{end}}
-
-# Resource limits
-resources:
-  limits:
-    cpu: 500m
-    memory: 256Mi
-    ephemeral-storage: 256Mi
-  requests:
-    cpu: 100m
-    memory: 64Mi
-    ephemeral-storage: 100Mi
-
-# Pod disruption budget for high availability
-podDisruptionBudget:
-  minAvailable: 1
-
-# Service configuration
-service:
-  type: ClusterIP
-  port: 80
-  targetPort: 8080
-
-# Pod anti-affinity for spreading across nodes
-affinity:
-  mode: soft
-  podAntiAffinity:
-    preferredDuringSchedulingIgnoredDuringExecution:
-      - weight: 100
-        podAffinityTerm:
-          labelSelector:
-            matchExpressions:
-              - key: app.kubernetes.io/name
-                operator: In
-                values:
-                  - tekton-events-relay
-          topologyKey: kubernetes.io/hostname
-
-# Network policy to restrict traffic
-networkPolicy:
-  enabled: true
-
-# Prometheus monitoring (optional)
-monitoring:
-  serviceMonitor:
-    enabled: false
+        secret_name: slack-webhook          # Secret with key "webhook_url"
+        channel: "#prod-alerts"
+        when: 'event.Namespace == "production" && stateIn("failure", "error")'
 ```
 
-### 3. Create Secrets
+## Secrets
 
-Create the necessary secrets for authentication:
+You create plain Kubernetes Secrets; the chart mounts them read-only under `/etc/secrets/<provider>/<instance>/` and points the app config at the files. Conventional keys:
 
-**GitHub Token:**
-```bash
-kubectl create secret generic github-default-token \
-  --from-literal=token="ghp_your_github_token_here" \
-  -n tekton-events-relay
-```
+| Where | Values key | Secret key(s) |
+|---|---|---|
+| GitHub (token) | `auth.secret_name` | `token` |
+| GitHub (App) | `auth.app_id`, `auth.installation_id`, `auth.private_key_secret_name` | `private-key.pem` |
+| GitLab / Gitea (PAT) | `auth.secret_name` | `token` |
+| GitLab / Gitea / Bitbucket (OAuth2) | `auth.oauth2.*_secret_name` + `token_url` | `client_id`, `client_secret` |
+| Bitbucket Cloud | `auth.username_secret_name`, `auth.app_password_secret_name` | `username`, `app_password` |
+| Bitbucket Server / Azure DevOps / SourceHut | `secret_name` | `token` |
+| Slack / Teams / Discord | `secret_name` (or `bot_token.token_secret_name` for Slack/Discord bots) | `webhook_url` (or `token`) |
+| PagerDuty | `secret_name` | `integration_key` |
+| Datadog | `secret_name` | `api_key` |
+| Grafana / Sentry | `secret_name` | `token` |
+| Webhook | `url_secret_name` | `url` |
+| Receiver auth | `config.server.auth.secret_file` | (file path; mount it yourself or via env expansion) |
 
-**Slack Webhook:**
-```bash
-kubectl create secret generic slack-webhook \
-  --from-literal=webhook_url="https://hooks.slack.com/services/YOUR/WEBHOOK/URL" \
-  -n tekton-events-relay
-```
+A custom `secret_key` field is available where you need a non-default key name.
 
-### 4. Install the Chart
+## Connecting Tekton
 
-```bash
-helm upgrade --install tekton-events-relay \
-  oci://ghcr.io/fabioluciano/charts/tekton-events-relay \
-  --namespace tekton-events-relay \
-  --create-namespace \
-  --values values.yaml \
-  --wait
-```
-
-### 5. Verify the Installation
-
-Check that all pods are running:
-
-```bash
-kubectl get pods -n tekton-events-relay
-
-# Expected output:
-# NAME                                    READY   STATUS    RESTARTS   AGE
-# tekton-events-relay-xxxxx-yyyyy        1/1     Running   0          2m
-# tekton-events-relay-xxxxx-zzzzz        1/1     Running   0          2m
-```
-
-Check the logs:
-
-```bash
-kubectl logs -f deployment/tekton-events-relay -n tekton-events-relay
-```
-
-## Configure Tekton Sink
-
-After installation, configure Tekton Pipelines to send CloudEvents to the relay:
-
-```bash
-kubectl patch configmap config-defaults \
-  -n tekton-pipelines \
-  --type merge \
-  -p '{"data":{"default-cloud-events-sink":"http://tekton-events-relay.tekton-events-relay.svc.cluster.local:8080"}}'
-```
-
-Verify the configuration:
-
-```bash
-kubectl get configmap config-defaults -n tekton-pipelines -o jsonpath='{.data.default-cloud-events-sink}'
-```
-
-## kubectl (Advanced - GitOps)
-
-For GitOps workflows, use `helm template` to generate manifests:
-
-```bash
-# Generate manifests without installing
-helm template tekton-events-relay \
-  oci://ghcr.io/fabioluciano/charts/tekton-events-relay \
-  --namespace tekton-events-relay \
-  --values values.yaml > manifests.yaml
-
-# Apply using kubectl
-kubectl apply -f manifests.yaml
-```
-
-This approach:
-- Allows version-controlled manifests
-- Enables review before applying
-- Integrates with GitOps tools (ArgoCD, Flux)
-- Supports CI/CD pipelines
-
-## Local Development
-
-For local testing and development, use Docker Compose:
-
-### Prerequisites
-
-- Docker and Docker Compose
-- ngrok (for receiving webhooks from GitHub/Slack)
-
-### Setup
-
-1. Create a `.env` file:
-
-```bash
-# GitHub token for API access
-GITHUB_TOKEN=ghp_your_token
-
-# Slack webhook URL
-SLACK_WEBHOOK_URL=https://hooks.slack.com/services/YOUR/WEBHOOK/URL
-
-# ngrok public URL (obtained after ngrok starts)
-NGROK_URL=https://xxxx-xx-xxx-xxx-xx.ngrok.io
-```
-
-2. Start Docker Compose with hot-reload:
-
-```bash
-docker-compose up -d
-```
-
-This starts:
-- tekton-events-relay on `localhost:8080`
-- ngrok tunnel to forward external webhooks
-- Volume mount for config changes (hot-reload)
-
-3. Update webhook configuration in `config.yaml`:
+Point the Tekton controller's CloudEvents sink at the relay Service (`config-defaults` ConfigMap in `tekton-pipelines`):
 
 ```yaml
-config:
-  server:
-    addr: ":8080"
-  # Enable GitHub with your token
-  scm:
-    github:
-      - name: default
-        enabled: true
-        auth:
-          secret_file: /etc/secrets/github-token
+data:
+  default-cloud-events-sink: http://tekton-events-relay.tekton-events-relay.svc.cluster.local
 ```
 
-4. Test the relay:
+Then [annotate your PipelineRuns](Annotations).
+
+## Chart switches worth knowing
+
+| Values key | Default | Notes |
+|---|---|---|
+| `replicaCount` | `2` | ⚠️ Set to `1` unless you configured a [shared store](Operations#state-backends). |
+| `config.store.*` | `memory` | Valkey/Olric backends; Olric mode auto-creates the gossip headless Service + NetworkPolicy rules. |
+| `config.dlq.enabled` | `false` | Mounts a writable emptyDir and enables the [DLQ API](Operations#dead-letter-queue). |
+| `config.server.auth.*` | off | HMAC/bearer auth + optional timestamp replay protection. |
+| `config.server.tls.*` | off | Native HTTPS (mount your cert via extra volumes). |
+| `networkPolicy.enabled` | `true` | DNS + 443/80 egress; conditional Valkey/Olric rules. `networkPolicy.valkeyPort` if non-6379. |
+| `autoscaling.*` | off | Only enable with a shared store. |
+| `serviceMonitor` / probes / PDB | sensible defaults | Standard knobs. |
+| `templates.enabled` + `templates.files` | off | Ship large message templates as a separate ConfigMap. |
+
+## Verifying signatures
 
 ```bash
-# Health check
-curl http://localhost:8080/healthz
-
-# Ready check
-curl http://localhost:8080/readyz
-
-# Send a test event
-curl -X POST http://localhost:8080 \
-  -H "Content-Type: application/cloudevents+json" \
-  -d '{"specversion":"1.0","type":"dev.tekton.event.pipelinerun.started.v1","id":"test-1"}'
+cosign verify \
+  --certificate-identity-regexp='https://github.com/fabioluciano/tekton-events-relay' \
+  --certificate-oidc-issuer='https://token.actions.githubusercontent.com' \
+  ghcr.io/fabioluciano/tekton-events-relay:latest
 ```
 
-5. View logs:
+(same command with `oci://ghcr.io/fabioluciano/charts/tekton-events-relay` for the chart).
 
-```bash
-docker-compose logs -f tekton-events-relay
-```
+## Upgrades
 
-### Configuration Changes (Hot Reload)
-
-Edit `config.yaml` in the volume mount. The container watches for changes and reloads automatically without restart.
-
-6. Stop the environment:
-
-```bash
-docker-compose down
-```
-
-## Troubleshooting
-
-### Pods not starting
-
-Check pod events:
-```bash
-kubectl describe pod -n tekton-events-relay deployment/tekton-events-relay
-```
-
-### No events being received
-
-Verify the Tekton sink configuration:
-```bash
-kubectl get configmap config-defaults -n tekton-pipelines -o yaml | grep cloud-events
-```
-
-### Authentication failures
-
-Check secret was created correctly:
-```bash
-kubectl get secret github-default-token -n tekton-events-relay -o jsonpath='{.data.token}' | base64 -d
-```
-
-### Network policies blocking traffic
-
-If using network policies, ensure tekton-events-relay can reach GitHub/Slack APIs:
-```bash
-kubectl exec -it pod/tekton-events-relay-xxxxx -n tekton-events-relay -- curl https://api.github.com
-```
-
-## Next Steps
-
-- Review [Configuration Guide](./Configuration.md) for advanced settings
-- Check [SCM Providers](./docs/scm-providers/) for provider-specific configuration
-- See [Notifiers](./docs/notifiers/) for chat/alerting setup
+`helm upgrade` with your values. Config-only changes don't even need a rollout: the relay [hot-reloads](Operations#configuration-hot-reload) the ConfigMap when Kubernetes propagates it (typically within a minute), validating before applying. Check `tekton_events_relay_config_reloads_total` or the logs to confirm.
