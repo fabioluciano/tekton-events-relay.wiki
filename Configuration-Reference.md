@@ -101,7 +101,7 @@ Each provider key holds a **list of instances**; multiple instances of the same 
 | `auth.*` | Provider-specific — token file, OAuth2 client-credentials, GitHub App. See each [provider page](SCM-GitHub). |
 | `actions[]` | The list of [actions](Actions) for this instance. |
 
-Per-action fields: `name`, `type`, `enabled`, `when` (CEL), `template`, `mode` (`create`/`upsert` for comments), `context_per_task` (commit_status), `labels.add[]` / `labels.remove[]` (label), `filter.{tasks,pipelines,custom_runs,event_listeners}.{allow,deny}` lists, plus legacy `success_label`/`failure_label`.
+Per-action fields: `name`, `type`, `enabled`, `when` (CEL), `template`, `mode` (`create`/`upsert` for comments), `context_per_task` (commit_status), `labels.add[]` / `labels.remove[]` (label), `filter.{tasks,pipelines,custom_runs,event_listeners}.{allow,deny}` lists.
 
 ## `notifiers`
 

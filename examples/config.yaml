@@ -390,8 +390,9 @@ scm:
           filter:
             pipelines:
               allow: ["ci-pipeline", "release-pipeline"]
-          success_label: "ci:passed"
-          failure_label: "ci:failed"
+          labels:
+            add: ["ci:passed"]
+            remove: ["ci:failed"]
 
   # ---------------------------------------------------------------------------
   # GitLab (Cloud or Self-hosted)
@@ -440,8 +441,9 @@ scm:
         - name: label
           type: label
           enabled: false
-          success_label: "pipeline::success"
-          failure_label: "pipeline::failed"
+          labels:
+            add: ["pipeline::success"]
+            remove: ["pipeline::failed"]
 
     - name: server-instance
       enabled: false
@@ -458,8 +460,9 @@ scm:
         - name: label
           type: label
           enabled: false
-          success_label: "pipeline::success"
-          failure_label: "pipeline::failed"
+          labels:
+            add: ["pipeline::success"]
+            remove: ["pipeline::failed"]
 
   # ---------------------------------------------------------------------------
   # Bitbucket (Cloud or Server)
@@ -556,8 +559,9 @@ scm:
         - name: label
           type: label
           enabled: false
-          success_label: "build-passed"
-          failure_label: "build-failed"
+          labels:
+            add: ["build-passed"]
+            remove: ["build-failed"]
           when: 'event.Resource == "pipelinerun" && event.Repo.Owner == "myorg"'
 
   # ---------------------------------------------------------------------------
@@ -609,8 +613,9 @@ scm:
         - name: label
           type: label
           enabled: false
-          success_label: "ci:passed"
-          failure_label: "ci:failed"
+          labels:
+            add: ["ci:passed"]
+            remove: ["ci:failed"]
 
   # ---------------------------------------------------------------------------
   # SourceHut

@@ -85,7 +85,6 @@ Semantics:
 - Missing repo labels are auto-created: GitHub creates them natively; on Gitea the relay creates them with a default color; GitLab creates them implicitly.
 - Targets the PR if `scm.pr-number` is set, else the issue if `scm.issue-number` is set; otherwise the event is skipped.
 
-Legacy form (still works, logged as deprecated): `success_label:` / `failure_label:` with the state switch built in.
 
 ## `check_run` (GitHub)
 
