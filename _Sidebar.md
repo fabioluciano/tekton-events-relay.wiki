@@ -10,6 +10,7 @@
 - [Actions](Actions)
 - [CEL Expressions](CEL-Expressions)
 - [Templates](Templates)
+- [Event Types](Event-Types)
 
 **SCM providers**
 - [GitHub](SCM-GitHub)
@@ -25,6 +26,8 @@
 **Running in production**
 - [Operations](Operations)
 - [Observability](Observability)
+- [Upgrading](Upgrading)
+- [Compatibility](Compatibility)
 - [Architecture](Architecture)
 - [Troubleshooting](Troubleshooting)
 

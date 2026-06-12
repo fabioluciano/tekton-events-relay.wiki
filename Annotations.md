@@ -4,6 +4,26 @@ Annotations are **the integration contract** between your pipelines and the rela
 
 All keys live under the `tekton.dev/tekton-events-relay.` prefix.
 
+## Minimum set per action
+
+What each action type needs, at a glance (keys shown without the prefix):
+
+| Action               | `scm.provider` | repo coordinates¹ | `scm.commit-sha` | `scm.pr-number` | `scm.issue-number` | `scm.discussion-number` |
+| -------------------- | :---: | :---: | :---: | :---: | :---: | :---: |
+| `commit_status`      | ✅ | ✅ | ✅ | — | — | — |
+| `commit_comment`     | ✅ | ✅ | ✅ | — | — | — |
+| `check_run`          | ✅ | ✅ | ✅ | — | — | — |
+| `pr_comment`         | ✅ | ✅ | — | ✅ | — | — |
+| `label` (on a PR)    | ✅ | ✅ | — | ✅ | — | — |
+| `label` (on an issue)| ✅ | ✅ | — | — | ✅ | — |
+| `issue_comment`      | ✅ | ✅ | — | — | ✅ | — |
+| `discussion_comment` | ✅ | ✅ | — | — | — | ✅ |
+| `deployment_status`  | ✅ | ✅ | ✅ | — | — | — |
+
+¹ **Repo coordinates** vary per provider: GitHub / Gitea / SourceHut use `repo-owner` + `repo-name`; GitLab uses `repo-owner` + `repo-name` **or** `repo-id`; Bitbucket Cloud uses `repo-workspace` + `repo-name`; Bitbucket Server uses `repo-project` + `repo-name`; Azure DevOps uses `repo-org` + `repo-project` + `repo-name`.
+
+`scm.context` is optional everywhere — it names the check (e.g. `tekton/ci`) and doubles as the **environment name** for `deployment_status`.
+
 ## Reference
 
 | Annotation | Required | Used by | Description |
