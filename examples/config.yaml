@@ -442,8 +442,11 @@ scm:
           type: label
           enabled: false
           labels:
-            add: ["pipeline::success"]
-            remove: ["pipeline::failed"]
+            add:
+              - name: "pipeline::success"
+                color: "428bca"  # GitLab blue
+            remove:
+              - name: "pipeline::failed"
 
     - name: server-instance
       enabled: false
@@ -461,8 +464,11 @@ scm:
           type: label
           enabled: false
           labels:
-            add: ["pipeline::success"]
-            remove: ["pipeline::failed"]
+            add:
+              - name: "pipeline::success"
+                color: "428bca"  # GitLab blue
+            remove:
+              - name: "pipeline::failed"
 
   # ---------------------------------------------------------------------------
   # Bitbucket (Cloud or Server)
@@ -560,8 +566,11 @@ scm:
           type: label
           enabled: false
           labels:
-            add: ["build-passed"]
-            remove: ["build-failed"]
+            add:
+              - name: "build-passed"
+                # Azure tags don't support colors, field ignored
+            remove:
+              - name: "build-failed"
           when: 'event.Resource == "pipelinerun" && event.Repo.Owner == "myorg"'
 
   # ---------------------------------------------------------------------------
@@ -614,8 +623,11 @@ scm:
           type: label
           enabled: false
           labels:
-            add: ["ci:passed"]
-            remove: ["ci:failed"]
+            add:
+              - name: "ci:passed"
+                color: "0e8a16"  # green
+            remove:
+              - name: "ci:failed"
 
   # ---------------------------------------------------------------------------
   # SourceHut

@@ -65,24 +65,48 @@ Supported: GitHub, GitLab, Gitea, Bitbucket Cloud, and `issue_comment` where ava
 
 ## `label`
 
-Declarative label management on the PR/issue. The action's `when` is the **only** trigger; the action itself just declares the effect:
+Declarative label management on the PR/issue with optional color control. The action's `when` is the **only** trigger; the action itself just declares the effect:
 
 ```yaml
 - name: ci-labels
   type: label
   enabled: true
-  when: 'stateIn("running", "success", "failure", "error")'
+  when: 'event.Resource == "pipelinerun"'
   labels:
-    add: ["ci::{{.State}}"]                       # Go-templated
-    remove: ["ci::running", "ci::success", "ci::failure", "ci::error"]
+    add:
+      - name: "ci:passed"
+        color: "0e8a16"      # green (hex without #)
+      - name: "ready-to-merge"
+        # color omitted = provider default
+    remove:
+      - name: "ci:failed"
 ```
 
-Semantics:
+**Label Colors:**
+- **Format:** 6-character hex without `#` prefix (e.g., `d73a4a` for red, `0e8a16` for green, `1d76db` for blue)
+- **Optional:** Omit `color` field or leave empty to use provider default
+- **Invalid colors:** Logged as warnings and fall back to provider default
+- **Existing labels:** Color is preserved (idempotent) — only missing labels are created with specified color
 
+**Provider Behavior:**
+- **GitHub:** Creates missing labels via repo API with specified color; empty color uses random pastel
+- **GitLab:** Creates missing labels with color before applying (default: `#428BCA` blue if omitted)
+- **Gitea:** Creates missing labels with color (default: `#ededed` light gray if omitted)
+- **Azure DevOps:** Tags don't support colors; color field is ignored
+
+**Backward Compatibility:**
+Old string array format still works:
+```yaml
+labels:
+  add: ["ci::{{.State}}"]       # Go-templated string (no color)
+  remove: ["ci::failed"]
+```
+
+**Semantics:**
 - **Remove runs before add**, so a name in both lists converges to "present".
 - Removing an absent label is success, not an error — the whole action is idempotent.
-- Entries are Go templates over the [event](Templates#available-fields) (`ci::{{.State}}` covers all states with one action).
-- Missing repo labels are auto-created: GitHub creates them natively; on Gitea the relay creates them with a default color; GitLab creates them implicitly.
+- Label names support Go templates over the [event](Templates#available-fields) (`ci::{{.State}}` covers all states).
+- **Color conflicts:** If a label already exists with a different color, the existing color is NOT modified (idempotent).
 - Targets the PR if `scm.pr-number` is set, else the issue if `scm.issue-number` is set; otherwise the event is skipped.
 
 
