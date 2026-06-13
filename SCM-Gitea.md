@@ -15,11 +15,14 @@ scm:
       enabled: true
       base_url: https://gitea.company.example.com
       auth:
-        secret_name: gitea-token         # Secret key: token
+        secretRef:
+          secretName: gitea-token        # Secret key: token
         # or:
         # oauth2:
-        #   client_id_secret_name: gitea-oauth2
-        #   client_secret_secret_name: gitea-oauth2
+        #   clientIdRef:
+        #     secretName: gitea-oauth2
+        #   clientSecretRef:
+        #     secretName: gitea-oauth2
         #   token_url: https://gitea.company.example.com/login/oauth/access_token
 ```
 

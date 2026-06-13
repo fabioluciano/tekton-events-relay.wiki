@@ -32,7 +32,8 @@ A complete annotated example lives at [`examples/config.yaml`](https://github.co
 | `rate_limit.requests_per_second` / `burst` | `100` / `200` | Bucket parameters. |
 | `auth.enabled` | `false` | Authenticate incoming CloudEvents. |
 | `auth.type` | — | `hmac-sha256` (GitHub-style `X-Hub-Signature-256`) or `bearer`. |
-| `auth.secret_file` | — | File containing the shared secret/token. |
+| `auth.secretRef.secretName` | — | Kubernetes Secret name containing the shared secret/token. |
+| `auth.secretRef.secretKey` | — | Key within the Secret (optional; defaults to the conventional key). |
 | `auth.validate_timestamp` | `false` | Replay protection: require `X-Webhook-Timestamp` (unix seconds) within tolerance. HMAC only. |
 | `auth.timestamp_tolerance` | `5m` | Accepted clock skew for replay protection. |
 | `tls.cert_file` / `tls.key_file` | — | Serve HTTPS natively (both required). Empty = plain HTTP behind your ingress. |
@@ -98,6 +99,10 @@ Each provider key holds a **list of instances**; multiple instances of the same 
 | `name`, `enabled` | Identity and switch. |
 | `base_url` | API base URL (self-hosted; defaults to the SaaS endpoint where applicable). |
 | `insecure_skip_verify` | Skip TLS verification (avoid; prefer a custom CA). |
+| `secretRef.secretName` | Kubernetes Secret name containing credentials. |
+| `secretRef.secretKey` | Key within the Secret (optional; defaults to the conventional key). |
+| `templateRef.configmapName` | Kubernetes ConfigMap name containing message templates. |
+| `templateRef.configmapKey` | Key within the ConfigMap holding the template. |
 | `auth.*` | Provider-specific — token file, OAuth2 client-credentials, GitHub App. See each [provider page](SCM-GitHub). |
 | `actions[]` | The list of [actions](Actions) for this instance. |
 
@@ -105,7 +110,7 @@ Per-action fields: `name`, `type`, `enabled`, `when` (CEL), `template`, `mode` (
 
 ## `notifiers`
 
-Lists per channel: `slack`, `teams`, `discord`, `pagerduty`, `datadog`, `webhook`, `grafana`, `sentry`. All support `name`, `enabled`, `when` (CEL); message-based ones support `template`. Details and auth per channel on the [Notifiers](Notifiers) page.
+Lists per channel: `slack`, `teams`, `discord`, `pagerduty`, `datadog`, `webhook`, `grafana`, `sentry`. All support `name`, `enabled`, `when` (CEL); message-based ones support `template`. Each notifier uses `secretRef.secretName` (and optionally `secretRef.secretKey`) for credentials; large templates can reference a ConfigMap via `templateRef.configmapName` and `templateRef.configmapKey`. Details and auth per channel on the [Notifiers](Notifiers) page.
 
 ## `logging` and `tracing`
 
@@ -115,3 +120,4 @@ Lists per channel: `slack`, `teams`, `discord`, `pagerduty`, `datadog`, `webhook
 | `logging.verbose.caller` / `http_calls` / `payloads` | `false` | Extra detail — **valid only with `level: debug`** (validation enforces this). Payloads are redacted of known secret keys. |
 | `tracing.endpoint` | — | OTLP HTTP endpoint (e.g. `otel-collector:4318`). Empty = tracing off. |
 | `tracing.service_name` | `tekton-events-relay` | Reported service name. |
+| `tracing.insecure` | `false` | When false, uses HTTPS for OTLP export. Set to true for plaintext HTTP. |

@@ -16,7 +16,8 @@ scm:
       enabled: true
       base_url: https://gitlab.com/api/v4
       auth:
-        secret_name: gitlab-token        # Secret key: token
+        secretRef:
+          secretName: gitlab-token       # Secret key: token
 ```
 
 **OAuth2 client credentials** (self-managed enterprise):
@@ -24,8 +25,10 @@ scm:
 ```yaml
       auth:
         oauth2:
-          client_id_secret_name: gitlab-oauth2     # keys: client_id, client_secret
-          client_secret_secret_name: gitlab-oauth2
+          clientIdRef:
+            secretName: gitlab-oauth2    # key: client_id
+          clientSecretRef:
+            secretName: gitlab-oauth2    # key: client_secret
           token_url: https://gitlab.company.example.com/oauth/token
 ```
 

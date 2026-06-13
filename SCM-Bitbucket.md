@@ -18,9 +18,11 @@ scm:
       variant: cloud
       enabled: true
       auth:
-        username_secret_name: bb-creds        # key: username
-        app_password_secret_name: bb-creds    # key: app_password
-        # or oauth2: { client_id_secret_name, client_secret_secret_name, token_url }
+        usernameRef:
+          secretName: bb-creds           # key: username
+        appPasswordRef:
+          secretName: bb-creds           # key: app_password
+        # or oauth2: { clientIdRef, clientSecretRef, token_url }
 ```
 
 **Server**:
@@ -31,7 +33,8 @@ scm:
       enabled: true
       base_url: https://bitbucket.company.example.com
       auth:
-        secret_name: bb-token                  # key: token (HTTP access token)
+        secretRef:
+          secretName: bb-token             # key: token (HTTP access token)
 ```
 
 ## Required annotations

@@ -12,11 +12,12 @@ scm:
     - name: azure
       enabled: true
       base_url: https://dev.azure.com
-      secret_name: azure-pat               # Secret key: token
+      secretRef:
+        secretName: azure-pat              # Secret key: token
       genre: tekton                        # status context genre (groups checks in the UI)
 ```
 
-> Note: unlike other providers, the Azure instance uses `secret_name` at the top level (no `auth:` block).
+> Note: unlike other providers, the Azure instance uses `secretRef` at the top level (no `auth:` block).
 
 ## Required annotations
 

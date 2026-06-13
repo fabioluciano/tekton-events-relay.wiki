@@ -24,7 +24,8 @@ config:
       - name: github       # matched by the scm.provider annotation
         enabled: true
         auth:
-          secret_name: github-token        # Secret with key "token"
+          secretRef:
+            secretName: github-token       # Secret with key "token"
         actions:
           - name: ci-status
             type: commit_status
@@ -42,7 +43,8 @@ config:
     slack:
       - name: prod-alerts
         enabled: true
-        secret_name: slack-webhook          # Secret with key "webhook_url"
+        secretRef:
+          secretName: slack-webhook         # Secret with key "webhook_url"
         channel: "#prod-alerts"
         when: 'event.Namespace == "production" && stateIn("failure", "error")'
 ```
@@ -53,20 +55,20 @@ You create plain Kubernetes Secrets; the chart mounts them read-only under `/etc
 
 | Where | Values key | Secret key(s) |
 |---|---|---|
-| GitHub (token) | `auth.secret_name` | `token` |
-| GitHub (App) | `auth.app_id`, `auth.installation_id`, `auth.private_key_secret_name` | `private-key.pem` |
-| GitLab / Gitea (PAT) | `auth.secret_name` | `token` |
-| GitLab / Gitea / Bitbucket (OAuth2) | `auth.oauth2.*_secret_name` + `token_url` | `client_id`, `client_secret` |
-| Bitbucket Cloud | `auth.username_secret_name`, `auth.app_password_secret_name` | `username`, `app_password` |
-| Bitbucket Server / Azure DevOps / SourceHut | `secret_name` | `token` |
-| Slack / Teams / Discord | `secret_name` (or `bot_token.token_secret_name` for Slack/Discord bots) | `webhook_url` (or `token`) |
-| PagerDuty | `secret_name` | `integration_key` |
-| Datadog | `secret_name` | `api_key` |
-| Grafana / Sentry | `secret_name` | `token` |
-| Webhook | `url_secret_name` | `url` |
+| GitHub (token) | `auth.secretRef.secretName` | `token` |
+| GitHub (App) | `auth.app_id`, `auth.installation_id`, `auth.privateKeyRef.secretName` | `private-key.pem` |
+| GitLab / Gitea (PAT) | `auth.secretRef.secretName` | `token` |
+| GitLab / Gitea / Bitbucket (OAuth2) | `auth.oauth2.clientIdRef.secretName`, `auth.oauth2.clientSecretRef.secretName` + `token_url` | `client_id`, `client_secret` |
+| Bitbucket Cloud | `auth.usernameRef.secretName`, `auth.appPasswordRef.secretName` | `username`, `app_password` |
+| Bitbucket Server / Azure DevOps / SourceHut | `secretRef.secretName` | `token` |
+| Slack / Teams / Discord | `secretRef.secretName` (or `bot_token.tokenRef.secretName` for Slack/Discord bots) | `webhook_url` (or `token`) |
+| PagerDuty | `secretRef.secretName` | `integration_key` |
+| Datadog | `secretRef.secretName` | `api_key` |
+| Grafana / Sentry | `secretRef.secretName` | `token` |
+| Webhook | `secretRef.secretName` | `url` |
 | Receiver auth | `config.server.auth.secret_file` | (file path; mount it yourself or via env expansion) |
 
-A custom `secret_key` field is available where you need a non-default key name.
+A custom `secretRef.secretKey` field is available where you need a non-default key name.
 
 ## Connecting Tekton
 
@@ -83,7 +85,7 @@ Then [annotate your PipelineRuns](Annotations).
 
 | Values key | Default | Notes |
 |---|---|---|
-| `replicaCount` | `2` | ⚠️ Set to `1` unless you configured a [shared store](Operations#state-backends). |
+| `replicaCount` | `1` | ⚠️ Set to `1` unless you configured a [shared store](Operations#state-backends). |
 | `config.store.*` | `memory` | Valkey/Olric backends; Olric mode auto-creates the gossip headless Service + NetworkPolicy rules. |
 | `config.dlq.enabled` | `false` | Mounts a writable emptyDir and enables the [DLQ API](Operations#dead-letter-queue). |
 | `config.server.auth.*` | off | HMAC/bearer auth + optional timestamp replay protection. |
@@ -91,7 +93,7 @@ Then [annotate your PipelineRuns](Annotations).
 | `networkPolicy.enabled` | `true` | DNS + 443/80 egress; conditional Valkey/Olric rules. `networkPolicy.valkeyPort` if non-6379. |
 | `autoscaling.*` | off | Only enable with a shared store. |
 | `serviceMonitor` / probes / PDB | sensible defaults | Standard knobs. |
-| `templates.enabled` + `templates.files` | off | Ship large message templates as a separate ConfigMap. |
+| `templates.enabled` | off | Ship large message templates as a separate ConfigMap. Reference them with `templateRef.configmapName` / `templateRef.configmapKey`. |
 
 ## Verifying signatures
 

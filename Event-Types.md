@@ -18,6 +18,16 @@ The relay consumes the CloudEvents emitted by Tekton Pipelines. This page lists 
 | `dev.tekton.event.taskrun.successful.v1`     | taskrun     | `success`   |
 | `dev.tekton.event.taskrun.failed.v1`         | taskrun     | `failure`   |
 | `dev.tekton.event.taskrun.unknown.v1`        | taskrun     | `error`     |
+| `dev.tekton.event.customrun.started.v1`      | customrun   | `running`   |
+| `dev.tekton.event.customrun.running.v1`      | customrun   | `running`   |
+| `dev.tekton.event.customrun.successful.v1`   | customrun   | `success`   |
+| `dev.tekton.event.customrun.failed.v1`       | customrun   | `failure`   |
+| `dev.tekton.event.customrun.unknown.v1`      | customrun   | `error`     |
+| `dev.tekton.event.triggers.started.v1`       | eventlistener | `running` |
+| `dev.tekton.event.triggers.running.v1`       | eventlistener | `running` |
+| `dev.tekton.event.triggers.successful.v1`    | eventlistener | `success` |
+| `dev.tekton.event.triggers.failed.v1`        | eventlistener | `failure` |
+| `dev.tekton.event.triggers.unknown.v1`       | eventlistener | `error`   |
 
 States are **lowercase** — keep that in mind when writing [CEL expressions](CEL-Expressions) (`event.State == "failure"`, never `"Failure"`).
 
