@@ -11,7 +11,9 @@ scm:
   github:
     - name: github
       enabled: true
-      auth: { secret_name: github-token }
+      auth:
+        secretRef:
+          name: github-token
       actions:
         - name: task-checks
           type: commit_status
@@ -49,7 +51,8 @@ notifiers:
   slack:
     - name: prod-alerts
       enabled: true
-      secret_name: slack-webhook
+      secretRef:
+        name: slack-webhook
       channel: "#prod-alerts"
       when: 'event.Namespace == "production" && isPipelineRun() && stateIn("failure", "error")'
       template: |
@@ -65,7 +68,9 @@ scm:
   github:
     - name: github
       enabled: true
-      auth: { secret_name: github-token }
+      auth:
+        secretRef:
+          name: github-token
       actions:
         - name: deployments
           type: deployment_status
@@ -77,14 +82,18 @@ notifiers:
     - name: deploy-markers
       enabled: true
       url: https://grafana.company.example.com
-      secret_name: grafana-token
+      token:
+        secretRef:
+          name: grafana-token
       when: 'isPipelineRun() && event.PipelineName.startsWith("deploy-") && stateIn("success", "failure")'
   sentry:
     - name: sentry
       enabled: true
       org: acme
       projects: ["api"]
-      secret_name: sentry-token
+      token:
+        secretRef:
+          name: sentry-token
       when: 'isPipelineRun() && event.PipelineName.startsWith("deploy-")'
 ```
 
@@ -99,7 +108,9 @@ notifiers:
   webhook:
     - name: devlake-deployments
       enabled: true
-      url_secret_name: devlake-webhook       # https://devlake/.../plugins/webhook/<id>/deployments
+      url:
+        secretRef:
+          name: devlake-webhook            # https://devlake/.../plugins/webhook/<id>/deployments
       when: 'isPipelineRun() && event.PipelineName.startsWith("deploy-") && stateIn("success", "failure")'
       transform: |
         {
@@ -125,21 +136,27 @@ scm:
   github:
     - name: github
       enabled: true
-      auth: { secret_name: github-token }
+      auth:
+        secretRef:
+          name: github-token
       actions: [{ name: status, type: commit_status, enabled: true }]
   gitlab:
     - name: gitlab-internal
       variant: self-managed
       enabled: true
       base_url: https://gitlab.corp.example.com/api/v4
-      auth: { secret_name: gitlab-token }
+      auth:
+        secretRef:
+          name: gitlab-token
       actions: [{ name: status, type: commit_status, enabled: true }]
 
 notifiers:
   pagerduty:
     - name: oncall
       enabled: true
-      secret_name: pd-key
+      integration_key:
+        secretRef:
+          name: pd-key
       severity: critical
       when: 'event.Namespace == "production" && stateIn("failure", "error")'
 ```
@@ -162,7 +179,9 @@ scm:
   github:
     - name: github
       enabled: true
-      auth: { secret_name: github-token }
+      auth:
+        secretRef:
+          name: github-token
       actions:
         - name: pr-comment
           type: pr_comment

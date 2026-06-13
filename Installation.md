@@ -25,7 +25,7 @@ config:
         enabled: true
         auth:
           secretRef:
-            secretName: github-token       # Secret with key "token"
+            name: github-token             # Secret with key "token"
         actions:
           - name: ci-status
             type: commit_status
@@ -43,8 +43,8 @@ config:
     slack:
       - name: prod-alerts
         enabled: true
-        secretRef:
-          secretName: slack-webhook         # Secret with key "webhook_url"
+      secretRef:
+        name: slack-webhook               # Secret with key "webhook_url"
         channel: "#prod-alerts"
         when: 'event.Namespace == "production" && stateIn("failure", "error")'
 ```
@@ -55,20 +55,20 @@ You create plain Kubernetes Secrets; the chart mounts them read-only under `/etc
 
 | Where | Values key | Secret key(s) |
 |---|---|---|
-| GitHub (token) | `auth.secretRef.secretName` | `token` |
-| GitHub (App) | `auth.app_id`, `auth.installation_id`, `auth.privateKeyRef.secretName` | `private-key.pem` |
-| GitLab / Gitea (PAT) | `auth.secretRef.secretName` | `token` |
-| GitLab / Gitea / Bitbucket (OAuth2) | `auth.oauth2.clientIdRef.secretName`, `auth.oauth2.clientSecretRef.secretName` + `token_url` | `client_id`, `client_secret` |
-| Bitbucket Cloud | `auth.usernameRef.secretName`, `auth.appPasswordRef.secretName` | `username`, `app_password` |
-| Bitbucket Server / Azure DevOps / SourceHut | `secretRef.secretName` | `token` |
-| Slack / Teams / Discord | `secretRef.secretName` (or `bot_token.tokenRef.secretName` for Slack/Discord bots) | `webhook_url` (or `token`) |
-| PagerDuty | `secretRef.secretName` | `integration_key` |
-| Datadog | `secretRef.secretName` | `api_key` |
-| Grafana / Sentry | `secretRef.secretName` | `token` |
-| Webhook | `secretRef.secretName` | `url` |
+| GitHub (token) | `auth.secretRef.name` | `token` |
+| GitHub (App) | `auth.app_id`, `auth.installation_id`, `auth.private_key.secretRef.name` | `private-key.pem` |
+| GitLab / Gitea (PAT) | `auth.secretRef.name` | `token` |
+| GitLab / Gitea / Bitbucket (OAuth2) | `auth.oauth2.client_id.secretRef.name`, `auth.oauth2.client_secret.secretRef.name` + `token_url` | `client_id`, `client_secret` |
+| Bitbucket Cloud | `auth.username.secretRef.name`, `auth.app_password.secretRef.name` | `username`, `app_password` |
+| Bitbucket Server / Azure DevOps / SourceHut | `secretRef.name` | `token` |
+| Slack / Teams / Discord | `webhook_url.secretRef.name` (or `bot_token.token.secretRef.name` for Slack/Discord bots) | `webhook_url` (or `token`) |
+| PagerDuty | `integration_key.secretRef.name` | `integration_key` |
+| Datadog | `api_key.secretRef.name` | `api_key` |
+| Grafana / Sentry | `token.secretRef.name` | `token` |
+| Webhook | `url.secretRef.name` | `url` |
 | Receiver auth | `config.server.auth.secret_file` | (file path; mount it yourself or via env expansion) |
 
-A custom `secretRef.secretKey` field is available where you need a non-default key name.
+A custom `secretRef.key` field is available where you need a non-default key name.
 
 ## Connecting Tekton
 

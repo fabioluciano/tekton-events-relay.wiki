@@ -247,8 +247,10 @@ scm:
       # When using Helm, configure in values.yaml:
       #   githubApp:
       #     enabled: true
-      #     secretName: github-app-credentials
-      #     secretKey: private-key.pem
+      #     private_key:
+      #       secretRef:
+      #         name: github-app-credentials
+      #         key: private-key.pem
       #
       # Manual Kubernetes deployment:
       #   kubectl create secret generic github-app-credentials \

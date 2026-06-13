@@ -14,7 +14,7 @@ scm:
       base_url: https://builds.sr.ht
       auth:
         secretRef:
-          secretName: srht-token           # Secret key: token (OAuth2 personal token)
+          name: srht-token                 # Secret key: token (OAuth2 personal token)
 ```
 
 ## Required annotations

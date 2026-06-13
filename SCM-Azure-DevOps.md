@@ -13,7 +13,7 @@ scm:
       enabled: true
       base_url: https://dev.azure.com
       secretRef:
-        secretName: azure-pat              # Secret key: token
+        name: azure-pat                    # Secret key: token
       genre: tekton                        # status context genre (groups checks in the UI)
 ```
 

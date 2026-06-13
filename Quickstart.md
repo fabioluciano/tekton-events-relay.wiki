@@ -26,7 +26,7 @@ helm install tekton-events-relay \
   --namespace tekton-events-relay \
   --set 'config.scm.github[0].name=github' \
   --set 'config.scm.github[0].enabled=true' \
-  --set 'config.scm.github[0].auth.secret_name=github-token' \
+  --set 'config.scm.github[0].auth.secretRef.name=github-token' \
   --set 'config.scm.github[0].actions[0].name=commit-status' \
   --set 'config.scm.github[0].actions[0].type=commit_status' \
   --set 'config.scm.github[0].actions[0].enabled=true'

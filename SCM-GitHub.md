@@ -15,7 +15,7 @@ scm:
       enabled: true
       auth:
         secretRef:
-          secretName: github-token       # Secret key: token
+          name: github-token             # Secret key: token
 ```
 
 **GitHub App** (recommended for orgs — higher rate limits, scoped installs, no personal identity):
@@ -24,8 +24,9 @@ scm:
       auth:
         app_id: 123456
         installation_id: 7890123
-        privateKeyRef:
-          secretName: github-app-key    # Secret key: private-key.pem
+        private_key:
+          secretRef:
+            name: github-app-key       # Secret key: private-key.pem
 ```
 
 The App needs *Checks*, *Commit statuses*, *Pull requests*, *Issues* write permissions (per the actions you enable). App tokens auto-refresh.

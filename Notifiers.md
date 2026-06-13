@@ -8,7 +8,7 @@ notifiers:
     - name: prod-alerts
       enabled: true
       secretRef:
-        secretName: slack-webhook
+        name: slack-webhook
       channel: "#prod-alerts"
       when: 'event.Namespace == "production" && stateIn("failure", "error")'
       template: |
@@ -21,26 +21,26 @@ notifiers:
 
 ## Slack
 
-- **Auth:** incoming webhook (`secretRef.secretName` → key `webhook_url`) **or** bot token (`bot_token.tokenRef.secretName` → key `token`, plus `bot_token.channel_id`).
+- **Auth:** incoming webhook (`webhook_url.secretRef.name` → key `webhook_url`) **or** bot token (`bot_token.token.secretRef.name` → key `token`, plus `bot_token.channel_id`).
 - Extras: `channel`, `username`, `icon_emoji`. Message uses Slack *mrkdwn*.
 
 ## Microsoft Teams
 
-- **Auth:** incoming webhook URL (`secretRef.secretName` → key `webhook_url`).
+- **Auth:** incoming webhook URL (`webhook_url.secretRef.name` → key `webhook_url`).
 - Rendered as an Adaptive Card; keep templates concise.
 
 ## Discord
 
-- **Auth:** webhook URL (`secretRef.secretName`) or bot token (`bot_token.*` with channel snowflake ID). Extra: `username`.
+- **Auth:** webhook URL (`webhook_url.secretRef.name`) or bot token (`bot_token.*` with channel snowflake ID). Extra: `username`.
 
 ## PagerDuty
 
-- **Auth:** Events API v2 integration key (`secretRef.secretName` → key `integration_key`).
+- **Auth:** Events API v2 integration key (`integration_key.secretRef.name` → key `integration_key`).
 - Extra: `severity`. No template — the relay builds the alert payload. Pair with `when: 'stateIn("failure", "error")'` (and resolve flows on success).
 
 ## Datadog
 
-- **Auth:** API key (`secretRef.secretName` → key `api_key`). Extras: `site` (e.g. `datadoghq.eu`), `tags`.
+- **Auth:** API key (`api_key.secretRef.name` → key `api_key`). Extras: `site` (e.g. `datadoghq.eu`), `tags`.
 - Emits Datadog events for correlation on dashboards/monitors.
 
 ## Grafana annotations
@@ -52,8 +52,9 @@ grafana:
   - name: deploy-markers
     enabled: true
     url: https://grafana.company.example.com
-    secretRef:
-      secretName: grafana-token            # service-account token, key "token"
+    token:
+      secretRef:
+        name: grafana-token              # service-account token, key "token"
     tags: ["deploy"]                    # added to: tekton-events-relay, <state>
     when: 'isPipelineRun() && event.PipelineName.startsWith("deploy-") && stateIn("success", "failure")'
 ```
@@ -70,8 +71,9 @@ sentry:
     enabled: true
     org: acme                            # organization slug
     projects: ["api"]
-    secretRef:
-      secretName: sentry-token             # auth token, key "token"
+    token:
+      secretRef:
+        name: sentry-token               # auth token, key "token"
     # base_url: https://sentry.company.example.com   # self-hosted
     when: 'isPipelineRun() && event.PipelineName.startsWith("deploy-")'
 ```
@@ -84,8 +86,9 @@ Sends the event as JSON to any HTTP endpoint — the escape hatch for systems wi
 webhook:
   - name: devlake
     enabled: true
-    secretRef:
-      secretName: devlake-webhook          # key "url"
+    url:
+      secretRef:
+        name: devlake-webhook            # key "url"
     headers:
       X-Source: tekton-events-relay
     transform: |
@@ -94,7 +97,7 @@ webhook:
     when: 'isPipelineRun() && stateIn("success", "failure")'
 ```
 
-- **Auth (`auth.type`):** `bearer`, `basic`, `apikey` (custom `header`), or `hmac` (signs the payload so the receiver can verify it). Each reads its material from `*_file` Secret mounts.
+- **Auth (`auth.type`):** `bearer` (`auth.token.secretRef`), `basic` (`auth.username.secretRef` + `auth.password.secretRef`), `apikey` (`auth.token.secretRef` + custom `header`), or `hmac` (`auth.hmac_secret.secretRef`).
 - **`transform`:** a [gojq](https://github.com/itchyny/gojq) expression reshaping the event JSON into whatever schema the destination expects — see the [DevLake example](Examples#exporting-to-apache-devlake).
 
 ## Delivery semantics (all notifiers)

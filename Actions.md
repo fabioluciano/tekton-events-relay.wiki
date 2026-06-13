@@ -8,7 +8,8 @@ scm:
     - name: github          # ← matched by the scm.provider annotation
       enabled: true
       auth:
-        secret_name: github-token
+        secretRef:
+          name: github-token
       actions:
         - name: ci-status
           type: commit_status
