@@ -78,7 +78,16 @@ Fields: `.PipelineName`, `.RunName`, `.State`, and `.Tasks[]` with `.Name`, `.St
 For long templates, keep them in the chart's `<fullname>-templates` ConfigMap (`configmap-templates.yaml`) instead of inlining YAML strings, and reference them with:
 
 ```yaml
-templateRef:
-  configmapName: my-templates
-  configmapKey: slack.tpl
+template:
+  configmapRef:
+    name: my-templates
+    key: slack.tpl
+```
+
+For short templates, use an inline string directly:
+
+```yaml
+template: |
+  Pipeline {{.State}}: {{.RunName}}
+  Commit: {{.CommitSHA}}
 ```

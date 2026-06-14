@@ -93,7 +93,7 @@ Then [annotate your PipelineRuns](Annotations).
 | `networkPolicy.enabled` | `true` | DNS + 443/80 egress; conditional Valkey/Olric rules. `networkPolicy.valkeyPort` if non-6379. |
 | `autoscaling.*` | off | Only enable with a shared store. |
 | `serviceMonitor` / probes / PDB | sensible defaults | Standard knobs. |
-| `templates.enabled` | off | Ship large message templates as a separate ConfigMap. Reference them with `templateRef.configmapName` / `templateRef.configmapKey`. |
+| `templates.enabled` | off | Ship large message templates as a separate ConfigMap. Reference them with `template.configmapRef.name` / `template.configmapRef.key`. |
 
 ## Verifying signatures
 

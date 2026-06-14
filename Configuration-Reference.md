@@ -101,8 +101,9 @@ Each provider key holds a **list of instances**; multiple instances of the same 
 | `insecure_skip_verify` | Skip TLS verification (avoid; prefer a custom CA). |
 | `secretRef.name` | Kubernetes Secret name containing credentials. |
 | `secretRef.key` | Key within the Secret (optional; defaults to the conventional key). |
-| `templateRef.configmapName` | Kubernetes ConfigMap name containing message templates. |
-| `templateRef.configmapKey` | Key within the ConfigMap holding the template. |
+| `template` | Go template inline string OR object with `configmapRef` (see below). |
+| `template.configmapRef.name` | Kubernetes ConfigMap name containing message templates. |
+| `template.configmapRef.key` | Key within the ConfigMap holding the template. |
 | `auth.*` | Provider-specific — token file, OAuth2 client-credentials, GitHub App. See each [provider page](SCM-GitHub). |
 | `actions[]` | The list of [actions](Actions) for this instance. |
 
@@ -110,11 +111,11 @@ Per-action fields: `name`, `type`, `enabled`, `when` (CEL), `template`, `mode` (
 
 ## `notifiers`
 
-Lists per channel: `slack`, `teams`, `discord`, `pagerduty`, `datadog`, `webhook`, `grafana`, `sentry`, `email`. All support `name`, `enabled`, `when` (CEL); message-based ones support `template`. Notifier credentials use field-specific refs (e.g. `webhook_url.secretRef.name` for Slack/Teams/Discord, `integration_key.secretRef.name` for PagerDuty, `token.secretRef.name` for Grafana/Sentry). Large templates can reference a ConfigMap via `templateRef.configmapName` and `templateRef.configmapKey`. Details and auth per channel on the [Notifiers](Notifiers) page.
+Lists per channel: `slack`, `teams`, `discord`, `pagerduty`, `datadog`, `webhook`, `grafana`, `sentry`, `email`. All support `name`, `enabled`, `when` (CEL); message-based ones support `template` (inline string or `configmapRef` object). Notifier credentials use field-specific refs (e.g. `webhook_url.secretRef.name` for Slack/Teams/Discord, `integration_key.secretRef.name` for PagerDuty, `token.secretRef.name` for Grafana/Sentry). Large templates can reference a ConfigMap via `template.configmapRef.name` and `template.configmapRef.key`. Details and auth per channel on the [Notifiers](Notifiers) page.
 
 ## `jira`
 
-Top-level list (sibling of `scm` and `notifiers`) of Jira integrations, each with `base_url`, `auth` (`email` + `token.secretRef`), and `actions` of type `comment` or `transition`. The target issue comes from the `jira.issue-key` annotation. Comment templates use the shared `templateRef.configmapName`/`templateRef.configmapKey` mechanism. See [Notifiers → Jira](Notifiers#jira-issue-tracking).
+Top-level list (sibling of `scm` and `notifiers`) of Jira integrations, each with `base_url`, `auth` (`email` + `token.secretRef`), and `actions` of type `comment` or `transition`. The target issue comes from the `jira.issue-key` annotation. Comment templates use the shared `template.configmapRef.name`/`template.configmapRef.key` mechanism. See [Notifiers → Jira](Notifiers#jira-issue-tracking).
 
 ## `logging` and `tracing`
 
