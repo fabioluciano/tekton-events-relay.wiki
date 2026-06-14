@@ -22,6 +22,8 @@
 
 **Notifiers**
 - [All notifiers](Notifiers)
+- [Email (SMTP)](Notifiers#email-smtp)
+- [Jira](Notifiers#jira-issue-tracking)
 
 **Running in production**
 - [Operations](Operations)

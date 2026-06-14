@@ -41,6 +41,7 @@ What each action type needs, at a glance (keys shown without the prefix):
 | `tekton.dev/tekton-events-relay.scm.discussion-number` | for discussions | GitHub | Discussion number for `discussion_comment`. |
 | `tekton.dev/tekton-events-relay.scm.context` | no | all SCM | Logical check name (e.g. `tekton/ci`). Also used as the **environment name** by deployment actions. Default behavior varies per action. |
 | `tekton.dev/tekton-events-relay.scm.api-base-url` | no | all SCM | Per-run API base URL override (self-hosted instances). |
+| `tekton.dev/tekton-events-relay.jira.issue-key` | for Jira actions | [Jira](Notifiers#jira-issue-tracking) | Issue key (e.g. `PROJ-123`) the `comment` / `transition` actions act on. Extracted by the TriggerBinding from the branch name or PR/MR title. |
 
 ## Wiring annotations in a TriggerTemplate
 

@@ -100,6 +100,43 @@ webhook:
 - **Auth (`auth.type`):** `bearer` (`auth.token.secretRef`), `basic` (`auth.username.secretRef` + `auth.password.secretRef`), `apikey` (`auth.token.secretRef` + custom `header`), or `hmac` (`auth.hmac_secret.secretRef`).
 - **`transform`:** a [gojq](https://github.com/itchyny/gojq) expression reshaping the event JSON into whatever schema the destination expects — see the [DevLake example](Examples#exporting-to-apache-devlake).
 
+## Jira (issue tracking)
+
+Jira is a top-level `jira:` integration (sibling of `scm:` / `notifiers:`), not a chat notifier — it acts on the **work item** linked to the run. Each instance has `actions` of type `comment` or `transition`.
+
+```yaml
+jira:
+  - name: default
+    enabled: true
+    base_url: https://yourorg.atlassian.net   # Cloud, or your Data Center URL
+    auth:
+      email: ci@example.com                   # set ⇒ Cloud basic auth; omit ⇒ Data Center bearer (PAT)
+      token:
+        secretRef:
+          name: jira-token                    # API token / PAT, key "token"
+    actions:
+      - name: result-comment
+        type: comment
+        enabled: true
+        when: 'isPipelineRun() && stateIn("success", "failure", "error")'
+        # template:                            # omit for the shipped default (jira-comment.tmpl)
+        #   value: |                            # …inline, or
+        #     Pipeline {{ .State }}: {{ .PipelineName }}
+        #   configmapRef:                       # …from a ConfigMap (name + key)
+        #     name: jira-templates
+        #     key: comment.tmpl
+      - name: mark-done
+        type: transition
+        enabled: true
+        transition: "Done"                    # transition name (case-insensitive) or numeric id
+        when: 'isPipelineRun() && event.State == "success"'
+```
+
+- **Linking the issue:** the target key (e.g. `PROJ-123`) comes from the `tekton.dev/tekton-events-relay.jira.issue-key` [annotation](Annotations). The TriggerBinding extracts it from the branch name or PR/MR title via a CEL overlay — no Tekton task required. Events without the annotation are skipped.
+- **`comment`:** posts the rendered template on the issue (REST v2, plain text). The body `template` is a resolvable reference (`value` inline or `configmapRef: {name, key}`); omit it for the default shipped in the templates ConfigMap (`jira-comment.tmpl`).
+- **`transition`:** resolves the configured `transition` against the issue's available transitions and applies it; if that transition isn't currently available, the action is a no-op rather than an error.
+- **Auth:** Cloud uses email + API token (basic); Data Center sends the token as a bearer PAT. `insecure_skip_verify: true` for self-signed Data Center.
+
 ## Delivery semantics (all notifiers)
 
 Outbound calls go through the shared [retry policy](Configuration-Reference#retry--outbound-http-policy) (backoff + jitter, `Retry-After` aware). Failures are visible in `/readyz`, `tekton_events_relay_notifier_retries_total` and, for permanent errors with the [DLQ](Operations#dead-letter-queue) enabled, replayable.

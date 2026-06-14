@@ -110,7 +110,11 @@ Per-action fields: `name`, `type`, `enabled`, `when` (CEL), `template`, `mode` (
 
 ## `notifiers`
 
-Lists per channel: `slack`, `teams`, `discord`, `pagerduty`, `datadog`, `webhook`, `grafana`, `sentry`. All support `name`, `enabled`, `when` (CEL); message-based ones support `template`. Notifier credentials use field-specific refs (e.g. `webhook_url.secretRef.name` for Slack/Teams/Discord, `integration_key.secretRef.name` for PagerDuty, `token.secretRef.name` for Grafana/Sentry). Large templates can reference a ConfigMap via `templateRef.configmapName` and `templateRef.configmapKey`. Details and auth per channel on the [Notifiers](Notifiers) page.
+Lists per channel: `slack`, `teams`, `discord`, `pagerduty`, `datadog`, `webhook`, `grafana`, `sentry`, `email`. All support `name`, `enabled`, `when` (CEL); message-based ones support `template`. Notifier credentials use field-specific refs (e.g. `webhook_url.secretRef.name` for Slack/Teams/Discord, `integration_key.secretRef.name` for PagerDuty, `token.secretRef.name` for Grafana/Sentry). Large templates can reference a ConfigMap via `templateRef.configmapName` and `templateRef.configmapKey`. Details and auth per channel on the [Notifiers](Notifiers) page.
+
+## `jira`
+
+Top-level list (sibling of `scm` and `notifiers`) of Jira integrations, each with `base_url`, `auth` (`email` + `token.secretRef`), and `actions` of type `comment` or `transition`. The target issue comes from the `jira.issue-key` annotation. Comment templates use the shared `templateRef.configmapName`/`templateRef.configmapKey` mechanism. See [Notifiers → Jira](Notifiers#jira-issue-tracking).
 
 ## `logging` and `tracing`
 
