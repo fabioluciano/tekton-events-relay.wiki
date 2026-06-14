@@ -81,6 +81,17 @@ data:
 
 Then [annotate your PipelineRuns](Annotations).
 
+## Embedded Valkey (optional)
+
+When using `config.store.valkey.embedded.enabled: true`, the chart deploys a Valkey subchart. You must first add the Valkey Helm repo:
+
+```bash
+helm repo add valkey https://valkey.io/valkey-helm/
+helm dependency build charts/tekton-events-relay
+```
+
+Without this step, `helm install` or `helm template` will fail with a missing dependency error.
+
 ## Chart switches worth knowing
 
 | Values key | Default | Notes |
