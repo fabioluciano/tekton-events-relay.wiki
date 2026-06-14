@@ -50,7 +50,7 @@ server:
   # - bearer: Validates Authorization: Bearer token header
   #
   # Security best practices:
-  # - Store secrets in environment variables, never in version control
+  # - Store secrets in Kubernetes Secrets, mounted as files
   # - Use strong randomly-generated secrets (32+ characters)
   # - Use TLS/HTTPS to prevent secret interception
   #
@@ -58,13 +58,13 @@ server:
   # auth:
   #   enabled: false
   #   type: "hmac-sha256"
-  #   secret_file: "${WEBHOOK_SECRET}"  # Generate: openssl rand -hex 32
+  #   secret_file: "/etc/secrets/server/auth/secret"  # Generate: openssl rand -hex 32
   #
   # Example: Bearer token
   # auth:
   #   enabled: false
   #   type: "bearer"
-  #   secret_file: "${WEBHOOK_SECRET}"  # Generate: openssl rand -base64 32
+  #   secret_file: "/etc/secrets/server/auth/secret"  # Generate: openssl rand -base64 32
 
 # =============================================================================
 # OBSERVABILITY
