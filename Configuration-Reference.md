@@ -102,7 +102,7 @@ Each provider key holds a **list of instances**; multiple instances of the same 
 | `secretRef.name` | Kubernetes Secret name containing credentials. |
 | `secretRef.key` | Key within the Secret (optional; defaults to the conventional key). |
 | `template` | Go template inline string OR object with `configmapRef` (see below). |
-| `template.configmapRef.name` | Kubernetes ConfigMap name containing message templates. |
+| `template.configmapRef.name` | Kubernetes ConfigMap name containing message templates. Optional; defaults to `tekton-events-relay-templates`. |
 | `template.configmapRef.key` | Key within the ConfigMap holding the template. |
 | `auth.*` | Provider-specific — token file, OAuth2 client-credentials, GitHub App. See each [provider page](SCM-GitHub). |
 | `actions[]` | The list of [actions](Actions) for this instance. |
@@ -111,7 +111,7 @@ Per-action fields: `name`, `type`, `enabled`, `when` (CEL), `template`, `mode` (
 
 ## `notifiers`
 
-Lists per channel: `slack`, `teams`, `discord`, `pagerduty`, `datadog`, `webhook`, `grafana`, `sentry`, `email`. All support `name`, `enabled`, `when` (CEL); message-based ones support `template` (inline string or `configmapRef` object). Notifier credentials use field-specific refs (e.g. `webhook_url.secretRef.name` for Slack/Teams/Discord, `integration_key.secretRef.name` for PagerDuty, `token.secretRef.name` for Grafana/Sentry). Large templates can reference a ConfigMap via `template.configmapRef.name` and `template.configmapRef.key`. Details and auth per channel on the [Notifiers](Notifiers) page.
+Lists per channel: `slack`, `teams`, `discord`, `pagerduty`, `datadog`, `webhook`, `grafana`, `sentry`, `email`. All support `name`, `enabled`, `when` (CEL); message-based ones support `template` (inline string or `configmapRef` object). Notifier credentials use field-specific refs (e.g. `webhook_url.secretRef.name` for Slack/Teams/Discord, `integration_key.secretRef.name` for PagerDuty, `token.secretRef.name` for Grafana/Sentry). Large templates can reference a ConfigMap via `template.configmapRef.name` (optional, defaults to `tekton-events-relay-templates`) and `template.configmapRef.key`. Details and auth per channel on the [Notifiers](Notifiers) page.
 
 ## `jira`
 

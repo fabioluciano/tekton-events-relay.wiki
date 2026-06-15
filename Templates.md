@@ -80,7 +80,15 @@ For long templates, keep them in the chart's `<fullname>-templates` ConfigMap (`
 ```yaml
 template:
   configmapRef:
-    name: my-templates
+    key: slack.tpl
+```
+
+The `name` field is optional. When omitted, the default ConfigMap (`tekton-events-relay-templates`) is used. To reference a custom ConfigMap:
+
+```yaml
+template:
+  configmapRef:
+    name: my-custom-templates
     key: slack.tpl
 ```
 
