@@ -24,3 +24,7 @@ scm:
 ## How it looks
 
 The submitted manifest references `https://git.sr.ht/~<owner>/<repo>#<sha>` as its source and is tagged `tekton` + your `scm.context`, so builds are filterable. Job note = the event description.
+
+## Comment templates
+
+SourceHut exposes only `commit_status` (no comment actions), so there is no comment `template` / `configmapRef` to configure here. Template supply for providers that do support comments is documented in [Actions → Comment templates are optional](Actions#comment-templates-are-optional).

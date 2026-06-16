@@ -1,6 +1,6 @@
 # Notifiers
 
-Notifiers receive **every** event that passes their `when` expression — they are not tied to the `scm.provider` annotation. All support `name`, `enabled`, `when`; message-based ones support [`template`](Templates).
+Notifiers receive **every** event that passes their `when` expression — they are not tied to the `scm.provider` annotation. All support `name`, `enabled`, `when`; message-based ones support [`template`](Templates). For most (slack, teams, discord) the template is **optional** — omit it for the built-in structured message. For **email** and **grafana** a template is **required** (the chart supplies a shipped default when you omit the field). See [Templates → Supplying a template](Templates#supplying-a-template).
 
 ```yaml
 notifiers:
@@ -59,7 +59,34 @@ grafana:
     when: 'isPipelineRun() && event.PipelineName.startsWith("deploy-") && stateIn("success", "failure")'
 ```
 
-The annotation timestamp is the run's finish time; default text is `{{.PipelineName}} {{.State}} ({{.RunName}})` (templatable).
+The annotation timestamp is the run's finish time. The marker `template` is required: in the Helm chart it is supplied inline, via `configmapRef`, or omitted to use the shipped default (`deploy-marker.tmpl`, `{{.PipelineName}} {{.State}} ({{.RunName}})`). See [Templates](Templates#supplying-a-template).
+
+## Email (SMTP)
+
+Sends pipeline events as email over SMTP (STARTTLS on 587 by default, implicit TLS on 465, or unencrypted in-cluster relays on 25).
+
+```yaml
+email:
+  - name: oncall
+    enabled: true
+    host: smtp.example.com
+    from: ci@example.com
+    to: ["oncall@example.com"]
+    # subject and template are required; supply inline, via configmapRef,
+    # or omit to use the shipped defaults (email-subject.tmpl / email-default.tmpl):
+    # subject:
+    #   value: "[tekton] {{ .PipelineName }} — {{ .State }}"
+    # template:
+    #   configmapRef:
+    #     name: my-email-templates
+    #     key: body.tmpl
+    html: false
+    when: 'isPipelineRun() && stateIn("failure", "error")'
+```
+
+- **Auth:** optional `username` + password (`secretRef`, key `password`). Omit for unauthenticated relays.
+- **`subject`** and **`template`** (body) are both required Go templates, resolvable the same way as every other template — inline string, `configmapRef`, or omitted→shipped default. See [Templates](Templates#supplying-a-template).
+- **`html: true`** sends `text/html`; subject CR/LF is stripped to prevent header injection.
 
 ## Sentry releases
 

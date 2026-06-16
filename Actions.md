@@ -52,6 +52,31 @@ All render a [Go template](Templates) and post it:
 - `discussion_comment` — needs `scm.discussion-number` (GitHub, via GraphQL).
 - `commit_comment` — comments **on the commit itself**; covers direct pushes where no PR exists (GitHub, GitLab). Needs only `scm.commit-sha`.
 
+### Comment templates are optional
+
+The comment `template` is **optional** for every SCM provider. Supply it three ways:
+
+```yaml
+# 1. Inline string
+template: |
+  ## Pipeline {{.State}}
+  **Run:** {{.RunName}}
+
+# 2. From a ConfigMap (the chart ships rich defaults you can point at)
+template:
+  configmapRef:
+    name: tekton-events-relay-templates   # optional; this is the default
+    key: github-pr-comment.tmpl
+
+# 3. Omitted — the relay posts a minimal built-in body: "Build <State> for <RunName>"
+```
+
+Unlike `email` and `grafana` (which **require** a template), omitting an SCM comment
+`template` is valid and falls back to the built-in body — it is never an error. The
+shipped `*.tmpl` keys (`github-pr-comment.tmpl`, `gitlab-note.tmpl`,
+`gitea-pr-comment.tmpl`, `azuredevops-comment.tmpl`, …) are **opt-in** examples wired via
+`configmapRef`, not auto-applied. See [Templates → Supplying a template](Templates#supplying-a-template).
+
 ### Idempotent comments (`mode: upsert`)
 
 ```yaml

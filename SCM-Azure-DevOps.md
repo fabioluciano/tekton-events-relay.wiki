@@ -28,3 +28,7 @@ scm:
 `pending`/`running → pending`, `success → succeeded`, `failure → failed`, `error → error`.
 
 The status context is `genre` + the `scm.context` annotation — Azure groups statuses by genre in the PR policy panel.
+
+## Comment templates
+
+PR comment bodies are **optional** templates: inline string, `configmapRef: {name, key}`, or omitted for the built-in `"Build <State> for <RunName>"` body. The chart ships `azuredevops-comment.tmpl` as an opt-in `configmapRef` example. See [Actions → Comment templates are optional](Actions#comment-templates-are-optional).

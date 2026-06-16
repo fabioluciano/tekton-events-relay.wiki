@@ -46,3 +46,7 @@ scm:
 ## State mapping
 
 `pending`/`running → INPROGRESS`, `success → SUCCESSFUL`, `failure`/`error → FAILED`, `canceled → STOPPED` (Cloud) / `FAILED` (Server, which has no stopped state). The status `key` is the `scm.context` annotation (default `tekton-<run-name>`).
+
+## Comment templates
+
+PR comment bodies are **optional** templates: inline string, `configmapRef: {name, key}`, or omitted for the built-in `"Build <State> for <RunName>"` body. The chart ships `bitbucket-comment.tmpl` as an opt-in `configmapRef` example. See [Actions → Comment templates are optional](Actions#comment-templates-are-optional).

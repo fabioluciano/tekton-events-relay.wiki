@@ -963,7 +963,11 @@ notifiers:
         token_file: "/etc/secrets/grafana/token"   # service-account token
       tags: ["deploy"]
       when: 'isPipelineRun() && event.PipelineName.startsWith("deploy-") && stateIn("success", "failure")'
-      # template: "{{.PipelineName}} {{.State}} ({{.RunName}})"
+      # template is required: inline string OR absolute /etc/templates path.
+      # Inline:
+      template: "{{.PipelineName}} {{.State}} ({{.RunName}})"
+      # …or mount a ConfigMap and reference the file:
+      # template: "/etc/templates/deploy-marker.tmpl"
 
   # ---------------------------------------------------------------------------
   # Sentry releases — release + deploy marker on successful runs
@@ -978,3 +982,41 @@ notifiers:
         token_file: "/etc/secrets/sentry/token"
       # base_url: https://sentry.company.example.com   # self-hosted
       when: 'isPipelineRun() && event.PipelineName.startsWith("deploy-")'
+
+  # ---------------------------------------------------------------------------
+  # Email (SMTP) — subject and body are required templates
+  # ---------------------------------------------------------------------------
+  email:
+    # Example A: inline templates
+    - name: oncall-inline
+      enabled: false
+      host: smtp.example.com
+      # port: 587            # 587 STARTTLS (default), 465 implicit TLS, 25 plain
+      # encryption: starttls
+      from: ci@example.com
+      to: ["oncall@example.com"]
+      # auth (optional — omit for unauthenticated in-cluster relays):
+      # username: smtp-user
+      # password_file: "/etc/secrets/email/password"
+      subject: "[tekton] {{ if .PipelineName }}{{ .PipelineName }}{{ else }}{{ .RunName }}{{ end }} — {{ .State }}"
+      template: |
+        Pipeline {{ .State }}: {{ if .PipelineName }}{{ .PipelineName }}{{ else }}{{ .RunName }}{{ end }}
+        Run:       {{ .RunName }}
+        {{- if .CommitSHA }}
+        Commit:    {{ printf "%.8s" .CommitSHA }}
+        {{- end }}
+        {{- if .TargetURL }}
+        View logs: {{ .TargetURL }}
+        {{- end }}
+      html: false
+      when: 'isPipelineRun() && stateIn("failure", "error")'
+
+    # Example B: templates mounted from a ConfigMap at /etc/templates
+    - name: oncall-file
+      enabled: false
+      host: smtp.example.com
+      from: ci@example.com
+      to: ["team@example.com"]
+      subject: "/etc/templates/email-subject.tmpl"
+      template: "/etc/templates/email-default.tmpl"
+      when: 'isPipelineRun() && stateIn("failure", "error")'

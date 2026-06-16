@@ -37,6 +37,10 @@ The App needs *Checks*, *Commit statuses*, *Pull requests*, *Issues* write permi
 
 `scm.provider` = instance name; `scm.repo-owner` + `scm.repo-name`; plus per action: `scm.commit-sha` (status/check/commit_comment/deployment), `scm.pr-number`, `scm.issue-number`, `scm.discussion-number`. See [Annotations](Annotations).
 
+## Comment templates
+
+Comment/check-run bodies are **optional** templates: supply an inline string, a `configmapRef: {name, key}` pointing at a shipped or custom ConfigMap template, or omit it for the built-in `"Build <State> for <RunName>"` body. The chart ships `github-pr-comment.tmpl`, `github-issue-comment.tmpl`, `github-discussion-comment.tmpl`, and `github-checkrun.tmpl` as opt-in `configmapRef` examples. See [Actions → Comment templates are optional](Actions#comment-templates-are-optional).
+
 ## Notes
 
 - `deployment_status` shows runs in the repo's **Environments** tab; environment name = `scm.context` (default `production`).

@@ -73,29 +73,36 @@ The [accumulator](Configuration-Reference#accumulator) renders a different conte
 
 Fields: `.PipelineName`, `.RunName`, `.State`, and `.Tasks[]` with `.Name`, `.State`, `.Emoji`, `.Duration`. Without a custom template you get a Markdown table.
 
-## Large templates
+## Supplying a template
 
-For long templates, keep them in the chart's `<fullname>-templates` ConfigMap (`configmap-templates.yaml`) instead of inlining YAML strings, and reference them with:
+Every templatable field (`template`, and email's `subject`) accepts up to **three** forms in the Helm chart. There are **no hardcoded template defaults in the application code**. For the **required-template** notifiers (`email`, `grafana`, and the jira comment action), omitting the field makes the chart wire in a shipped default from its `tekton-events-relay-templates` ConfigMap (`configmap-templates.yaml`). For **optional-template** handlers (slack, teams, discord, webhook, and all SCM comment actions), omitting the field is valid and uses the handler's built-in fallback — no shipped default is wired. See the category breakdown below.
 
-```yaml
-template:
-  configmapRef:
-    key: slack.tpl
-```
-
-The `name` field is optional. When omitted, the default ConfigMap (`tekton-events-relay-templates`) is used. To reference a custom ConfigMap:
-
-```yaml
-template:
-  configmapRef:
-    name: my-custom-templates
-    key: slack.tpl
-```
-
-For short templates, use an inline string directly:
+**1. Inline** — short templates, written directly in `values.yaml`:
 
 ```yaml
 template: |
   Pipeline {{.State}}: {{.RunName}}
   Commit: {{.CommitSHA}}
 ```
+
+**2. ConfigMap reference** — long templates, kept in a ConfigMap and mounted at `/etc/templates`:
+
+```yaml
+template:
+  configmapRef:
+    name: my-custom-templates   # optional; defaults to tekton-events-relay-templates
+    key: slack.tpl
+```
+
+**3. Omitted** — leave the field out and the chart points at the shipped default:
+
+| Notifier | Field | Default key |
+|---|---|---|
+| email | `subject` | `email-subject.tmpl` |
+| email | `template` | `email-default.tmpl` |
+| grafana | `template` | `deploy-marker.tmpl` |
+| jira (comment) | `template` | `jira-comment.tmpl` |
+| slack / teams / discord | `template` | `slack-default.tmpl` / `teams-default.tmpl` / `discord-default.tmpl` |
+| SCM comments / check-run | `template` | per-provider (e.g. `github-pr-comment.tmpl`) |
+
+> **Raw app config (non-Helm):** if you run the binary with a hand-written config (see [examples/config.yaml](https://github.com/fabioluciano/tekton-events-relay/blob/main/wiki/examples/config.yaml)), a template field is **either** an inline string **or** an absolute file path beginning with `/` (e.g. `/etc/templates/slack.tmpl`). The chart's `configmapRef` form is sugar that resolves to such a path. There are no in-code defaults, so the field is required — mount the templates ConfigMap and point at it.

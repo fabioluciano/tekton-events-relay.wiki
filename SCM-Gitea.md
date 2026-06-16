@@ -36,6 +36,10 @@ scm:
 
 `pending`/`running → pending`, `success → success`, `failure → failure`, `error`/`canceled → error`.
 
+## Comment templates
+
+PR/issue comment bodies are **optional** templates: inline string, `configmapRef: {name, key}`, or omitted for the built-in `"Build <State> for <RunName>"` body. The chart ships `gitea-pr-comment.tmpl` and `gitea-issue-comment.tmpl` as opt-in `configmapRef` examples. See [Actions → Comment templates are optional](Actions#comment-templates-are-optional).
+
 ## Notes
 
 - `commit_comment` is not available — the Gitea API has no commit-comment endpoint.

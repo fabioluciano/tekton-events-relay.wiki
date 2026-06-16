@@ -38,6 +38,10 @@ scm:
 
 `scm.provider` = instance name; project identified by `scm.repo-id` (numeric ID, preferred) **or** `scm.repo-owner` + `scm.repo-name` (path); `scm.commit-sha` for statuses/commit comments/deployments; `scm.pr-number` carries the **MR IID** for notes/labels.
 
+## Comment templates
+
+MR/commit-note bodies are **optional** templates: inline string, `configmapRef: {name, key}`, or omitted for the built-in `"Build <State> for <RunName>"` body. The chart ships `gitlab-note.tmpl` as an opt-in `configmapRef` example. See [Actions → Comment templates are optional](Actions#comment-templates-are-optional).
+
 ## Notes
 
 - `deployment_status` creates deployments on the **Environments** page; environment = `scm.context` annotation (default `production`). `pending` events are skipped (GitLab's API starts at `running`).
