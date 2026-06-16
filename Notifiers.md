@@ -61,6 +61,8 @@ grafana:
 
 The annotation timestamp is the run's finish time. The marker `template` is required: in the Helm chart it is supplied inline, via `configmapRef`, or omitted to use the shipped default (`deploy-marker.tmpl`, `{{.PipelineName}} {{.State}} ({{.RunName}})`). See [Templates](Templates#supplying-a-template).
 
+- **Auth:** a Grafana **service-account token** (`token.secretRef`, key `token`), sent as `Authorization: Bearer`. Grafana's API does not accept OAuth2 client-credentials tokens, so there is no `oauth2` option here. The token file is **re-read on every request**, so rotating the Secret applies without a pod restart.
+
 ## Email (SMTP)
 
 Sends pipeline events as email over SMTP (STARTTLS on 587 by default, implicit TLS on 465, or unencrypted in-cluster relays on 25).
@@ -105,6 +107,8 @@ sentry:
     when: 'isPipelineRun() && event.PipelineName.startsWith("deploy-")'
 ```
 
+- **Auth:** a Sentry **auth token** (internal-integration / org / personal — `token.secretRef`, key `token`), sent as `Authorization: Bearer`. Sentry's API does not accept OAuth2 client-credentials tokens, so there is no `oauth2` option here. The token file is **re-read per request**, so Secret rotation applies without a pod restart.
+
 ## Generic webhook
 
 Sends the event as JSON to any HTTP endpoint — the escape hatch for systems without a dedicated notifier.
@@ -124,7 +128,8 @@ webhook:
     when: 'isPipelineRun() && stateIn("success", "failure")'
 ```
 
-- **Auth (`auth.type`):** `bearer` (`auth.token.secretRef`), `basic` (`auth.username.secretRef` + `auth.password.secretRef`), `apikey` (`auth.token.secretRef` + custom `header`), or `hmac` (`auth.hmac_secret.secretRef`).
+- **Auth (`auth.type`):** `bearer` (`auth.token.secretRef`), `basic` (`auth.username.secretRef` + `auth.password.secretRef`), `apikey` (`auth.token.secretRef` + custom `header`), `hmac` (`auth.hmac_secret.secretRef`), or `oauth2` (OAuth2 client credentials — `auth.oauth2.{client_id,client_secret,token_url}`).
+  - **OAuth2** (`type: oauth2`) fetches the access token from `token_url` and sends it as `Authorization: Bearer`, **auto-refreshed before expiry**. `grant_type` defaults to `client_credentials`; for `refresh_token`, supply a pre-obtained `refresh_token` (the relay exposes no redirect, so do the interactive consent out of band). For `bearer`/`basic`/`apikey`/`hmac`, the underlying secret files are **re-read on every request**, so rotating the Secret applies without a pod restart.
 - **`transform`:** a [gojq](https://github.com/itchyny/gojq) expression reshaping the event JSON into whatever schema the destination expects — see the [DevLake example](Examples#exporting-to-apache-devlake).
 
 ## Jira (issue tracking)
@@ -162,7 +167,7 @@ jira:
 - **Linking the issue:** the target key (e.g. `PROJ-123`) comes from the `tekton.dev/tekton-events-relay.jira.issue-key` [annotation](Annotations). The TriggerBinding extracts it from the branch name or PR/MR title via a CEL overlay — no Tekton task required. Events without the annotation are skipped.
 - **`comment`:** posts the rendered template on the issue (REST v2, plain text). The body `template` is a resolvable reference (`value` inline or `configmapRef: {name, key}`); omit it for the default shipped in the templates ConfigMap (`jira-comment.tmpl`).
 - **`transition`:** resolves the configured `transition` against the issue's available transitions and applies it; if that transition isn't currently available, the action is a no-op rather than an error.
-- **Auth:** Cloud uses email + API token (basic); Data Center sends the token as a bearer PAT. `insecure_skip_verify: true` for self-signed Data Center.
+- **Auth:** Cloud uses email + API token (basic); Data Center sends the token as a bearer PAT. A Data Center instance fronted by an OAuth2 server (or a Cloud service-account OAuth credential) can instead use `auth.oauth2` client credentials — sent as `Bearer`, **auto-refreshed before expiry**; `grant_type` defaults to `client_credentials` (`refresh_token` also supported). `oauth2` is not combinable with `email` or a static `token`; the static token file is otherwise **re-read per request** (rotation without restart). `insecure_skip_verify: true` for self-signed Data Center.
 
 ## Delivery semantics (all notifiers)
 

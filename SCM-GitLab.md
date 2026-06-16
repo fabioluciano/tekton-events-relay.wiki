@@ -32,7 +32,10 @@ scm:
             secretRef:
               name: gitlab-oauth2        # key: client_secret
           token_url: https://gitlab.company.example.com/oauth/token
+          # grant_type: client_credentials   # default; refresh_token also supported (seed refresh_token)
 ```
+
+`grant_type` defaults to `client_credentials`. `refresh_token` is also supported (provide a pre-obtained `refresh_token`); `authorization_code` is not — the relay exposes no redirect endpoint.
 
 ## Required annotations
 

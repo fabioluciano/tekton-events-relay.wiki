@@ -25,6 +25,7 @@ scm:
           secretRef:
             name: bb-creds               # key: app_password
         # or oauth2: { client_id, client_secret, token_url }
+        #   grant_type defaults to client_credentials; refresh_token also supported
 ```
 
 **Server**:

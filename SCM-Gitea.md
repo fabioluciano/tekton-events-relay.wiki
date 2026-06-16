@@ -26,7 +26,10 @@ scm:
         #     secretRef:
         #       name: gitea-oauth2
         #   token_url: https://gitea.company.example.com/login/oauth/access_token
+        #   grant_type: client_credentials   # default; refresh_token also supported
 ```
+
+`grant_type` defaults to `client_credentials`; `refresh_token` is also supported. `authorization_code` is not (the relay exposes no redirect endpoint).
 
 ## Required annotations
 

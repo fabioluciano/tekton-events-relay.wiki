@@ -952,6 +952,38 @@ notifiers:
         token_key: "api_key" # Optional: key within JSON/YAML secret file
         header: "X-API-Key"
 
+    # OAuth2 client_credentials (type: oauth2). The relay obtains an access
+    # token from token_url and sends it as Authorization: Bearer, refreshing it
+    # before expiry (so long-running pods never serve a stale token). Only
+    # token_url is required; client_id/client_secret paths are inferred from
+    # /etc/secrets/webhook/<name>/{client_id,client_secret} if omitted.
+    - name: oauth2-webhook
+      enabled: false
+      url_file: "/etc/secrets/oauth2-webhook-url"
+      auth:
+        type: oauth2
+        oauth2:
+          # grant_type: client_credentials   # default
+          client_id_file: "/etc/secrets/webhook/oauth2/client_id"
+          client_secret_file: "/etc/secrets/webhook/oauth2/client_secret"
+          token_url: "https://auth.example.com/oauth/token"
+
+    # OAuth2 refresh_token grant. The relay performs NO interactive login (it
+    # exposes no ingress/redirect): do the one-time authorization_code consent
+    # out of band and seed the resulting refresh_token here; the relay rotates
+    # access tokens automatically.
+    - name: oauth2-refresh-webhook
+      enabled: false
+      url_file: "/etc/secrets/oauth2-refresh-webhook-url"
+      auth:
+        type: oauth2
+        oauth2:
+          grant_type: refresh_token
+          client_id_file: "/etc/secrets/webhook/oauth2/client_id"
+          client_secret_file: "/etc/secrets/webhook/oauth2/client_secret"
+          refresh_token_file: "/etc/secrets/webhook/oauth2/refresh_token"
+          token_url: "https://auth.example.com/oauth/token"
+
   # ---------------------------------------------------------------------------
   # Grafana annotations — deployment markers on dashboards
   # ---------------------------------------------------------------------------
@@ -960,6 +992,9 @@ notifiers:
       enabled: false
       url: https://grafana.example.com
       auth:
+        # Grafana's API uses a service-account token (Bearer); it does not accept
+        # OAuth2 client-credentials tokens. The token file is re-read on every
+        # request, so rotating the Secret applies without restarting the pod.
         token_file: "/etc/secrets/grafana/token"   # service-account token
       tags: ["deploy"]
       when: 'isPipelineRun() && event.PipelineName.startsWith("deploy-") && stateIn("success", "failure")'
@@ -979,6 +1014,9 @@ notifiers:
       org: my-org
       projects: ["my-project"]
       auth:
+        # Sentry's API uses an auth token (Bearer); it does not accept OAuth2
+        # client-credentials tokens. The token file is re-read per request, so
+        # rotating the Secret applies without restarting the pod.
         token_file: "/etc/secrets/sentry/token"
       # base_url: https://sentry.company.example.com   # self-hosted
       when: 'isPipelineRun() && event.PipelineName.startsWith("deploy-")'

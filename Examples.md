@@ -99,6 +99,53 @@ notifiers:
 
 Set the environment per run with the `tekton.dev/tekton-events-relay.scm.context` annotation (`staging`, `production`, …).
 
+## OAuth2 client credentials (webhook & Jira)
+
+The generic **webhook** notifier and **Jira** support OAuth2 under `auth.oauth2` — the relay fetches the access token and refreshes it before expiry, so the pod never 401s on a stale token. (Webhook works against any OAuth2-protected endpoint; Jira supports it natively — Cloud service accounts via `https://auth.atlassian.com/oauth/token`, Data Center via its OAuth2 provider. Grafana/Sentry are not included — their APIs use a service-account / auth token, not OAuth2 client credentials.)
+
+```yaml
+notifiers:
+  webhook:
+    - name: oauth2-endpoint
+      enabled: true
+      url:
+        secretRef:
+          name: endpoint-url
+      auth:
+        type: oauth2
+        oauth2:
+          # grant_type: client_credentials   # default
+          client_id:
+            secretRef:
+              name: endpoint-oauth2          # key: client_id
+          client_secret:
+            secretRef:
+              name: endpoint-oauth2          # key: client_secret
+          token_url: https://auth.company.example.com/oauth/token
+      when: 'isPipelineRun() && stateIn("success", "failure")'
+```
+
+`grant_type` defaults to `client_credentials`. The relay exposes **no ingress/redirect**, so it cannot run the interactive `authorization_code` flow; for providers that only bootstrap that way, obtain a `refresh_token` out of band (one-time consent) and let the relay rotate access tokens with `grant_type: refresh_token`:
+
+```yaml
+      auth:
+        type: oauth2
+        oauth2:
+          grant_type: refresh_token
+          client_id:
+            secretRef:
+              name: endpoint-oauth2
+          client_secret:
+            secretRef:
+              name: endpoint-oauth2
+          refresh_token:
+            secretRef:
+              name: endpoint-oauth2          # key: refresh_token (seeded out of band)
+          token_url: https://auth.company.example.com/oauth/token
+```
+
+Not using OAuth2? The static token/credential files for the webhook, grafana, sentry and jira notifiers are re-read on every request, so rotating the Kubernetes Secret takes effect without restarting the pod.
+
 ## Exporting to Apache DevLake
 
 Engineering metrics (DORA & friends) belong in DevLake — feed it with the webhook notifier and a gojq `transform` matching DevLake's deployments webhook schema:

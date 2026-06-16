@@ -24,7 +24,7 @@ kubectl exec -n tekton-events-relay deploy/tekton-events-relay -- wget -qO- loca
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| `401 Bad credentials` / `403` | expired or under-scoped token | Rotate the Secret (hot reload picks it up); check scopes on the [provider page](SCM-GitHub). |
+| `401 Bad credentials` / `403` | expired or under-scoped token | Rotate the Secret (hot reload picks it up; the webhook/grafana/sentry/jira notifiers re-read the mounted secret per request, so the new value applies immediately). For **webhook/jira** you can instead use OAuth2 client credentials (`auth.oauth2` + `token_url`) so the relay auto-refreshes the token before expiry. Check scopes on the [provider page](SCM-GitHub). |
 | `404` on status/comment | wrong owner/name/project annotations, or token can't see the repo | Compare annotations against the repo URL; remember GitLab prefers `repo-id`. |
 | `422` / validation error | field limits (context/description/label length) | Shorten the template; limits are provider-specific. |
 | Frequent `429` | provider rate limiting | Watch `notifier_rate_limit_hits_total{host}`; the retry policy honors `Retry-After` — if sustained, reduce event volume per action with `when`/filters, or use a GitHub App (higher limits). |

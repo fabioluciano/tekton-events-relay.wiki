@@ -65,6 +65,8 @@ kubectl exec deploy/tekton-events-relay -- kill -HUP 1
 
 The new config is validated first; an invalid config is rejected and the current one stays active (`tekton_events_relay_config_reloads_total{result="failure"}`). Handlers and the chain are rebuilt and swapped atomically; in-flight events finish on the old set; the dedupe store is preserved across the swap. Secrets files are re-read too, so **mounted Secret rotation propagates without restart**.
 
+The webhook, grafana, sentry and jira notifiers go further: with a static credential they **re-read the mounted secret file on every request**, so a rotated Secret takes effect immediately — no config change or `SIGHUP` required. The webhook and Jira notifiers can also use OAuth2 client credentials (`auth.oauth2` + `token_url`, `grant_type` client_credentials or refresh_token), where the access token is fetched and **auto-refreshed before expiry**, so a long-running pod never serves a stale token. (Grafana/Sentry have no OAuth2 client-credentials path — their APIs use a service-account / auth token — so they rely on the secret re-read.)
+
 Sections that still require a restart (a warning is logged if they change): `server`, `store`, `dlq`, `logging`, `tracing`.
 
 ## Security hardening
