@@ -23,6 +23,7 @@ notifiers:
 
 - **Auth:** incoming webhook (`webhook_url.secretRef.name` → key `webhook_url`) **or** bot token (`bot_token.token.secretRef.name` → key `token`, plus `bot_token.channel_id`).
 - Extras: `channel`, `username`, `icon_emoji`. Message uses Slack *mrkdwn*.
+- `mode: upsert` edits one message per run (requires bot token); `thread_ts` posts/updates the message as a reply in that thread.
 
 ## Microsoft Teams
 
@@ -32,11 +33,13 @@ notifiers:
 ## Discord
 
 - **Auth:** webhook URL (`webhook_url.secretRef.name`) or bot token (`bot_token.*` with channel snowflake ID). Extra: `username`.
+- `mode: upsert` edits one message per run instead of posting a new one.
 
 ## PagerDuty
 
 - **Auth:** Events API v2 integration key (`integration_key.secretRef.name` → key `integration_key`).
 - Extra: `severity`. No template — the relay builds the alert payload. Pair with `when: 'stateIn("failure", "error")'` (and resolve flows on success).
+- `acknowledge_on_running: true` (opt-in) sends an acknowledge event while the run is in progress.
 
 ## Datadog
 
@@ -56,12 +59,15 @@ grafana:
       secretRef:
         name: grafana-token              # service-account token, key "token"
     tags: ["deploy"]                    # added to: tekton-events-relay, <state>
+    # dashboard_uid: abc123             # optional: scope to a dashboard (org-wide when empty)
+    # panel_id: 4                       # optional: scope to a panel (requires dashboard_uid)
     when: 'isPipelineRun() && event.PipelineName.startsWith("deploy-") && stateIn("success", "failure")'
 ```
 
 The annotation timestamp is the run's finish time. The marker `template` is required: in the Helm chart it is supplied inline, via `configmapRef`, or omitted to use the shipped default (`deploy-marker.tmpl`, `{{.PipelineName}} {{.State}} ({{.RunName}})`). See [Templates](Templates#supplying-a-template).
 
 - **Auth:** a Grafana **service-account token** (`token.secretRef`, key `token`), sent as `Authorization: Bearer`. Grafana's API does not accept OAuth2 client-credentials tokens, so there is no `oauth2` option here. The token file is **re-read on every request**, so rotating the Secret applies without a pod restart.
+- **Scope (optional):** `dashboard_uid` scopes the annotation to one dashboard (organization-wide when empty); `panel_id` further scopes it to one panel and requires `dashboard_uid`.
 
 ## Email (SMTP)
 
@@ -74,6 +80,9 @@ email:
     host: smtp.example.com
     from: ci@example.com
     to: ["oncall@example.com"]
+    # cc: ["leads@example.com"]          # optional visible carbon-copy
+    # bcc: ["audit@example.com"]         # optional blind carbon-copy (envelope only)
+    # reply_to: noreply@example.com      # optional Reply-To override
     # subject and template are required; supply inline, via configmapRef,
     # or omit to use the shipped defaults (email-subject.tmpl / email-default.tmpl):
     # subject:
@@ -86,7 +95,8 @@ email:
     when: 'isPipelineRun() && stateIn("failure", "error")'
 ```
 
-- **Auth:** optional `username` + password (`secretRef`, key `password`). Omit for unauthenticated relays.
+- **Auth:** optional `username` + password (`secretRef`, key `password`). For **XOAUTH2** (Gmail / Microsoft 365) set `auth.xoauth2: true` and supply the access token via `auth.token_file` (re-read per send); it is mutually exclusive with the password. Omit auth entirely for unauthenticated relays.
+- **Recipients:** `to` is required; `cc` and `bcc` are optional lists (`bcc` is envelope-only, never written to headers). `reply_to` overrides the Reply-To header (defaults to `from`).
 - **`subject`** and **`template`** (body) are both required Go templates, resolvable the same way as every other template — inline string, `configmapRef`, or omitted→shipped default. See [Templates](Templates#supplying-a-template).
 - **`html: true`** sends `text/html`; subject CR/LF is stripped to prevent header injection.
 
@@ -141,6 +151,7 @@ jira:
   - name: default
     enabled: true
     base_url: https://yourorg.atlassian.net   # Cloud, or your Data Center URL
+    # api_version: "3"                        # "2" (default, plain text) or "3" (Atlassian Document Format)
     auth:
       email: ci@example.com                   # set ⇒ Cloud basic auth; omit ⇒ Data Center bearer (PAT)
       token:
@@ -165,7 +176,7 @@ jira:
 ```
 
 - **Linking the issue:** the target key (e.g. `PROJ-123`) comes from the `tekton.dev/tekton-events-relay.jira.issue-key` [annotation](Annotations). The TriggerBinding extracts it from the branch name or PR/MR title via a CEL overlay — no Tekton task required. Events without the annotation are skipped.
-- **`comment`:** posts the rendered template on the issue (REST v2, plain text). The body `template` is a resolvable reference (`value` inline or `configmapRef: {name, key}`); omit it for the default shipped in the templates ConfigMap (`jira-comment.tmpl`).
+- **`comment`:** posts the rendered template on the issue. `api_version: "2"` (default) sends plain-text bodies; `api_version: "3"` sends Atlassian Document Format bodies (Cloud). The body `template` is a resolvable reference (`value` inline or `configmapRef: {name, key}`); omit it for the default shipped in the templates ConfigMap (`jira-comment.tmpl`).
 - **`transition`:** resolves the configured `transition` against the issue's available transitions and applies it; if that transition isn't currently available, the action is a no-op rather than an error.
 - **Auth:** Cloud uses email + API token (basic); Data Center sends the token as a bearer PAT. A Data Center instance fronted by an OAuth2 server (or a Cloud service-account OAuth credential) can instead use `auth.oauth2` client credentials — sent as `Bearer`, **auto-refreshed before expiry**; `grant_type` defaults to `client_credentials` (`refresh_token` also supported). `oauth2` is not combinable with `email` or a static `token`; the static token file is otherwise **re-read per request** (rotation without restart). `insecure_skip_verify: true` for self-signed Data Center.
 

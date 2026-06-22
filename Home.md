@@ -41,13 +41,13 @@ The only integration contract is a set of [annotations](Annotations) on your `Pi
 | `commit_status` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | `commit_comment` | ✅ | ✅ | — | — | — | — |
 | `pr_comment` (+ upsert) | ✅ | ✅ | ✅ | ✅* | ✅ | — |
-| `issue_comment` | ✅ | — | ✅ | — | — | — |
-| `discussion_comment` | ✅ | — | — | — | — | — |
+| `issue_comment` | ✅ | ✅ | ✅ | — | — | — |
+| `discussion_comment` | ✅ | ✅† | — | — | — | — |
 | `check_run` | ✅ | — | — | — | — | — |
 | `deployment_status` | ✅ | ✅ | — | — | — | — |
 | `label` (add/remove) | ✅ | ✅ | ✅ | — | ✅ | — |
 
-\* Bitbucket Cloud supports `mode: upsert`; Bitbucket Server falls back to `create`.
+\* Bitbucket Cloud supports `mode: upsert`; Bitbucket Server falls back to `create`. † GitLab `discussion_comment` posts a resolvable MR discussion thread (MR-only).
 
 **Notifiers:** [Slack, Microsoft Teams, Discord, PagerDuty, Datadog, Grafana annotations, Sentry releases and generic Webhooks](Notifiers).
 

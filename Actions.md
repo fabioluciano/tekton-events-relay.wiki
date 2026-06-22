@@ -48,8 +48,8 @@ With `context_per_task: true`, **TaskRun** events report under `<context>/<task>
 All render a [Go template](Templates) and post it:
 
 - `pr_comment` — needs the `scm.pr-number` annotation.
-- `issue_comment` — needs `scm.issue-number` (GitHub, Gitea).
-- `discussion_comment` — needs `scm.discussion-number` (GitHub, via GraphQL).
+- `issue_comment` — needs `scm.issue-number` (GitHub, Gitea, GitLab).
+- `discussion_comment` — needs `scm.discussion-number` (GitHub, via GraphQL). GitLab posts a resolvable **MR discussion thread** and needs `scm.pr-number` (MR-only).
 - `commit_comment` — comments **on the commit itself**; covers direct pushes where no PR exists (GitHub, GitLab). Needs only `scm.commit-sha`.
 
 ### Comment templates are optional
@@ -87,7 +87,7 @@ shipped `*.tmpl` keys (`github-pr-comment.tmpl`, `gitlab-note.tmpl`,
 
 In `upsert` mode the relay embeds an invisible HTML marker (`<!-- tekton-events-relay:<run-uid>:<action> -->`) in the comment and, on later events for the **same run**, edits that comment instead of posting a new one. This makes comments idempotent across Tekton retransmissions, pod restarts and multiple replicas — the dedup state lives in the PR itself. A running→success transition produces *one* comment that updates in place.
 
-Supported: GitHub, GitLab, Gitea, Bitbucket Cloud, and `issue_comment` where available. Bitbucket Server and Azure DevOps fall back to `create` (a startup warning is logged). If listing existing comments fails, the relay falls back to creating one — an API hiccup never blocks the notification.
+Supported: GitHub, GitLab, Gitea, Azure DevOps, Bitbucket Cloud, and `issue_comment`/`discussion_comment`/`commit_comment` where available. Bitbucket Server falls back to `create` (a startup warning is logged). If listing existing comments fails, the relay falls back to creating one — an API hiccup never blocks the notification.
 
 ## `label`
 

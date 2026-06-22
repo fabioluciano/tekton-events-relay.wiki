@@ -1,6 +1,6 @@
 # Azure DevOps
 
-**Actions:** `commit_status` · `pr_comment` (create only) · `label` (add/remove on PRs).
+**Actions:** `commit_status` · `pr_comment` (supports [`mode: upsert`](Actions#idempotent-comments-mode-upsert)) · `label` (add/remove on PRs).
 
 ## Authentication
 

@@ -440,6 +440,21 @@ scm:
           template: |
             Pipeline {{.Context}} finished with state: **{{.State}}**
             {{if .TargetURL}}[View Results]({{.TargetURL}}){{end}}
+        - name: discussion-comment
+          type: discussion_comment
+          enabled: false
+          when: 'isPR() && stateIn("failure", "error")'
+          template: |
+            Pipeline {{.Context}} finished with state: **{{.State}}**
+            {{if .TargetURL}}[View Results]({{.TargetURL}}){{end}}
+        - name: commit-comment
+          type: commit_comment
+          enabled: false
+          mode: upsert
+          when: 'stateIn("success", "failure")'
+          template: |
+            Pipeline {{.State}} for `{{.CommitSHA}}`
+            {{if .TargetURL}}[View Results]({{.TargetURL}}){{end}}
         - name: label
           type: label
           enabled: false
@@ -558,6 +573,7 @@ scm:
         - name: pr-comment
           type: pr_comment
           enabled: false
+          mode: upsert
           when: 'stateIn("failure", "error")'
           template: |
             ## Pipeline {{.State}}
@@ -713,6 +729,8 @@ notifiers:
     #     bot_token:
     #       token_file: "/etc/secrets/slack-bot-token"  # xoxb- token
     #       channel_id: "C0123456789"                   # channel ID (not name)
+    #   mode: upsert            # edit one message per run (bot token only)
+    #   thread_ts: ""           # optional: post/update as a reply in this thread
     #   when: 'event.State == "failure"'
 
   # ---------------------------------------------------------------------------
@@ -784,6 +802,7 @@ notifiers:
     #     bot_token:
     #       token_file: "/etc/secrets/discord-bot-token"
     #       channel_id: "123456789012345678"  # channel snowflake ID (quoted string)
+    #   mode: upsert            # edit one message per run
     #   when: 'event.State == "failure"'
 
   # ---------------------------------------------------------------------------
@@ -798,6 +817,7 @@ notifiers:
         integration_key_file: "/etc/secrets/pagerduty-integration-key"
         integration_key_key: "integration_key" # Optional: key within JSON/YAML secret file
       severity: "critical"
+      acknowledge_on_running: false  # opt-in: send an acknowledge event while running
       when: 'event.State == "failure" || event.State == "error"'
 
     - name: staging-alerts
@@ -997,6 +1017,8 @@ notifiers:
         # request, so rotating the Secret applies without restarting the pod.
         token_file: "/etc/secrets/grafana/token"   # service-account token
       tags: ["deploy"]
+      # dashboard_uid: "abc123"  # optional: scope to a dashboard (org-wide when empty)
+      # panel_id: 4              # optional: scope to a panel (requires dashboard_uid)
       when: 'isPipelineRun() && event.PipelineName.startsWith("deploy-") && stateIn("success", "failure")'
       # template is required: inline string OR absolute /etc/templates path.
       # Inline:
@@ -1033,9 +1055,17 @@ notifiers:
       # encryption: starttls
       from: ci@example.com
       to: ["oncall@example.com"]
+      # cc: ["leads@example.com"]            # optional visible carbon-copy
+      # bcc: ["audit@example.com"]           # optional blind carbon-copy
+      # reply_to: "noreply@example.com"      # optional Reply-To override
       # auth (optional — omit for unauthenticated in-cluster relays):
       # username: smtp-user
       # password_file: "/etc/secrets/email/password"
+      # XOAUTH2 (Gmail/M365) alternative to password — mutually exclusive:
+      # auth:
+      #   username: ci@example.com
+      #   xoauth2: true
+      #   token_file: "/etc/secrets/email/token"
       subject: "[tekton] {{ if .PipelineName }}{{ .PipelineName }}{{ else }}{{ .RunName }}{{ end }} — {{ .State }}"
       template: |
         Pipeline {{ .State }}: {{ if .PipelineName }}{{ .PipelineName }}{{ else }}{{ .RunName }}{{ end }}

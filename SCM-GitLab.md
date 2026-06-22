@@ -2,7 +2,7 @@
 
 Supports gitlab.com (`variant: saas`) and self-managed (`variant: self-managed`) — the variant is descriptive; the API is the same.
 
-**Actions:** `commit_status` (shows in the MR pipeline widget) · `pr_comment` (MR notes, supports [`mode: upsert`](Actions#idempotent-comments-mode-upsert)) · `commit_comment` · `deployment_status` (Environments page) · `label` (add/remove — single atomic update call, labels auto-created).
+**Actions:** `commit_status` (shows in the MR pipeline widget) · `pr_comment` (MR notes, supports [`mode: upsert`](Actions#idempotent-comments-mode-upsert)) · `issue_comment` (issue notes) · `discussion_comment` (resolvable MR discussion thread, MR-only) · `commit_comment` (supports `mode: upsert`) · `deployment_status` (Environments page) · `label` (add/remove — single atomic update call, labels auto-created).
 
 ## Authentication
 
