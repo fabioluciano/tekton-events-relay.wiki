@@ -168,6 +168,15 @@ filter:
   # Set to false during setup to detect misconfigured EventListeners
   ignore_unknown: true
 
+  # Namespace filtering with path.Match wildcard support.
+  # When allow_namespaces is empty, all namespaces are accepted (default).
+  # Deny wins over allow when both are set.
+  # Examples:
+  #   allow_namespaces: ["production", "staging"]
+  #   deny_namespaces: ["kube-*", "openshift-*"]
+  allow_namespaces: []
+  deny_namespaces: []
+
 # =============================================================================
 # EVENT ACCUMULATOR (OPTIONAL)
 # =============================================================================
