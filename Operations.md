@@ -71,7 +71,7 @@ Sections that still require a restart (a warning is logged if they change): `ser
 
 ## Security hardening
 
-- **Inbound auth** — `server.auth` with `hmac-sha256` (validates `X-Hub-Signature-256` over the body) or `bearer`. Add `validate_timestamp: true` for replay protection (`X-Webhook-Timestamp` within `timestamp_tolerance`, default 5m).
+- **Inbound auth** — `server.auth` with `hmac-sha256` (validates `X-Hub-Signature-256` over the body) or `bearer`. HMAC requires `validate_timestamp: true` for replay protection (`X-Webhook-Timestamp` within `timestamp_tolerance`, default 5m); Bearer auth is unchanged.
 - **Native TLS** — `server.tls.cert_file`/`key_file` to serve HTTPS directly instead of relying on ingress termination.
 - **Outbound TLS** — prefer mounting a custom CA over `insecure_skip_verify` for self-hosted SCMs.
 - **NetworkPolicy** — enabled by default in the chart; it opens Valkey egress / Olric pod-to-pod ports only when the matching backend is selected.

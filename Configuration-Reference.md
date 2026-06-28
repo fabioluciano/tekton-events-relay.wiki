@@ -34,7 +34,7 @@ A complete annotated example lives at [`examples/config.yaml`](https://github.co
 | `auth.type` | — | `hmac-sha256` (GitHub-style `X-Hub-Signature-256`) or `bearer`. |
 | `auth.secretRef.name` | — | Kubernetes Secret name containing the shared secret/token. |
 | `auth.secretRef.key` | — | Key within the Secret (optional; defaults to the conventional key). |
-| `auth.validate_timestamp` | `false` | Replay protection: require `X-Webhook-Timestamp` (unix seconds) within tolerance. HMAC only. |
+| `auth.validate_timestamp` | `true` for HMAC | Replay protection: require `X-Webhook-Timestamp` (unix seconds) within tolerance. Required when `auth.type` is `hmac-sha256`; omit for `bearer`. |
 | `auth.timestamp_tolerance` | `5m` | Accepted clock skew for replay protection. |
 | `tls.cert_file` / `tls.key_file` | — | Serve HTTPS natively (both required). Empty = plain HTTP behind your ingress. |
 

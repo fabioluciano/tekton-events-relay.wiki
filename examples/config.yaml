@@ -59,6 +59,8 @@ server:
   #   enabled: false
   #   type: "hmac-sha256"
   #   secret_file: "/etc/secrets/server/auth/secret"  # Generate: openssl rand -hex 32
+  #   validate_timestamp: true
+  #   timestamp_tolerance: 5m
   #
   # Example: Bearer token
   # auth:
