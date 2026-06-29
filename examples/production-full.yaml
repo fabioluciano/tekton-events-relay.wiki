@@ -1,0 +1,253 @@
+# Tekton Events Relay — Production Full Stack
+#
+# Comprehensive production configuration with GitHub + GitLab SCM providers
+# and Slack + PagerDuty notification channels. All secrets use Kubernetes
+# Secret file mounts at /etc/secrets/... — no literal tokens or passwords.
+#
+# Secret mounting pattern (Helm chart does this automatically):
+#   secretRef.name + secretRef.key → /etc/secrets/{provider}/{instance}/{key}
+#
+# Prerequisites:
+#   1. Create Kubernetes Secrets for each credential:
+#        kubectl create secret generic github-token \
+#          --from-literal=token=<your-github-pat>
+#        kubectl create secret generic gitlab-token \
+#          --from-literal=token=<your-gitlab-pat>
+#        kubectl create secret generic slack-webhook \
+#          --from-literal=webhook_url=<your-slack-webhook-url>
+#        kubectl create secret generic pagerduty-key \
+#          --from-literal=integration_key=<your-pd-integration-key>
+#
+# To use this file:
+#   helm install tekton-events-relay \
+#     oci://ghcr.io/fabioluciano/charts/tekton-events-relay \
+#     --namespace tekton-events-relay --create-namespace \
+#     -f production-full.yaml
+
+# =============================================================================
+# HTTP SERVER
+# =============================================================================
+server:
+  addr: ":8080"
+  metrics_addr: ":9090"
+  read_timeout_sec: 10
+  write_timeout_sec: 10
+  shutdown_timeout_sec: 30
+  max_body_size: 1048576  # 1MB
+
+  # Webhook auth — validate incoming CloudEvents from Tekton
+  auth:
+    enabled: true
+    type: hmac-sha256
+    secret_file: "/etc/secrets/server/auth/hmac-secret"
+    validate_timestamp: true
+    timestamp_tolerance: 5m
+
+# =============================================================================
+# GLOBAL SETTINGS
+# =============================================================================
+dashboard_url: "https://tekton-dashboard.example.com"
+dedupe_size: 10000
+max_concurrency: 100
+handler_timeout: 10s
+
+# =============================================================================
+# RETRY POLICY
+# =============================================================================
+retry:
+  max_attempts: 4
+  initial_backoff: 250ms
+  max_backoff: 30s
+
+# =============================================================================
+# STATE BACKEND
+# =============================================================================
+store:
+  backend: memory
+  ttl: 1h
+
+# =============================================================================
+# DEAD LETTER QUEUE
+# =============================================================================
+dlq:
+  enabled: true
+  path: /var/lib/tekton-events-relay/dlq.jsonl
+  max_size_bytes: 10485760  # 10MB
+
+# =============================================================================
+# EVENT FILTER
+# =============================================================================
+filter:
+  allow_taskrun: false
+  allow_pipelinerun: true
+  allow_customrun: false
+  allow_eventlistener: false
+  ignore_unknown: true
+
+# =============================================================================
+# LOGGING
+# =============================================================================
+logging:
+  level: info
+  verbose:
+    caller: false
+    http_calls: false
+    payloads: false
+
+# =============================================================================
+# TRACING
+# =============================================================================
+tracing:
+  endpoint: ""
+  service_name: "tekton-events-relay"
+
+# =============================================================================
+# SCM PROVIDERS
+# =============================================================================
+scm:
+  # ---------------------------------------------------------------------------
+  # GitHub (Cloud or Enterprise Server)
+  # ---------------------------------------------------------------------------
+  github:
+    - name: github
+      enabled: true
+      base_url: "https://api.github.com"
+      auth:
+        secret_file: "/etc/secrets/github/github/token"
+      actions:
+        - name: commit-status
+          type: commit_status
+          enabled: true
+          when: 'isPipelineRun() && stateIn("running", "success", "failure")'
+        - name: pr-comment
+          type: pr_comment
+          enabled: true
+          mode: upsert
+          when: 'isPipelineRun() && stateIn("running", "success", "failure")'
+          template: |
+            ## Pipeline {{.State}}
+
+            **Run:** {{.RunName}}
+            **Pipeline:** {{.PipelineName}}
+            **Namespace:** {{.Namespace}}
+            **Commit:** {{.CommitSHA}}
+
+            {{if .TargetURL}}[View in Tekton Dashboard]({{.TargetURL}}){{end}}
+
+            {{if eq .State "failure"}}:x: Build failed. Check logs for details.{{end}}
+            {{if eq .State "success"}}:white_check_mark: Build passed!{{end}}
+        - name: label
+          type: label
+          enabled: true
+          when: 'isPipelineRun()'
+          labels:
+            add: ["ci::{{.State}}"]
+            remove: ["ci::running", "ci::success", "ci::failure"]
+
+  # ---------------------------------------------------------------------------
+  # GitLab (Self-managed)
+  # ---------------------------------------------------------------------------
+  gitlab:
+    - name: gitlab
+      variant: self-managed
+      enabled: true
+      base_url: "https://gitlab.example.com/api/v4"
+      auth:
+        secret_file: "/etc/secrets/gitlab/gitlab/token"
+      actions:
+        - name: commit-status
+          type: commit_status
+          enabled: true
+          when: 'isPipelineRun() && stateIn("running", "success", "failure")'
+        - name: mr-comment
+          type: pr_comment
+          enabled: true
+          mode: upsert
+          when: 'isPipelineRun() && stateIn("running", "success", "failure")'
+          template: |
+            ## Pipeline {{.State}}
+
+            **Run:** {{.RunName}}
+            **Pipeline:** {{.PipelineName}}
+            **Commit:** {{.CommitSHA}}
+
+            {{if .TargetURL}}[View in Tekton Dashboard]({{.TargetURL}}){{end}}
+
+            {{if eq .State "failure"}}:x: Build failed. Check logs for details.{{end}}
+            {{if eq .State "success"}}:white_check_mark: Build passed!{{end}}
+        - name: label
+          type: label
+          enabled: true
+          when: 'isPipelineRun()'
+          labels:
+            add:
+              - name: "ci::{{.State}}"
+                color: "428bca"
+            remove:
+              - name: "ci::running"
+              - name: "ci::success"
+              - name: "ci::failure"
+
+# =============================================================================
+# NOTIFIERS
+# =============================================================================
+notifiers:
+  # ---------------------------------------------------------------------------
+  # Slack — production failure alerts
+  # ---------------------------------------------------------------------------
+  slack:
+    - name: prod-alerts
+      enabled: true
+      auth:
+        webhook_url_file: "/etc/secrets/slack/prod-alerts/webhook_url"
+      channel: "#production-alerts"
+      username: "Tekton CI"
+      icon_emoji: ":rotating_light:"
+      when: 'event.Namespace == "production" && stateIn("failure", "error")'
+      template: |
+        :rotating_light: *PRODUCTION FAILURE*
+        *Pipeline:* {{.PipelineName}}
+        *Run:* `{{.RunName}}`
+        *Task:* {{.TaskName}}
+        *Commit:* `{{.CommitSHA}}`
+        *Repo:* {{.Repo.Owner}}/{{.Repo.Name}}
+        {{if .TargetURL}}<{{.TargetURL}}|View Logs>{{end}}
+
+    - name: ci-notifications
+      enabled: true
+      auth:
+        webhook_url_file: "/etc/secrets/slack/ci-notifications/webhook_url"
+      channel: "#ci-notifications"
+      username: "Tekton CI"
+      icon_emoji: ":robot_face:"
+      when: 'stateIn("success", "failure", "error")'
+      template: |
+        :warning: *Pipeline {{.State}}*
+        *Run:* `{{.RunName}}`
+        *Pipeline:* {{.PipelineName}}
+        *Namespace:* {{.Namespace}}
+        *Commit:* `{{.CommitSHA}}`
+        *Repo:* {{.Repo.Owner}}/{{.Repo.Name}}
+        {{if .TargetURL}}<{{.TargetURL}}|View in Dashboard>{{end}}
+        {{if eq .State "failure"}}:x: Build failed — check logs for details.{{end}}
+        {{if eq .State "success"}}:white_check_mark: Build passed!{{end}}
+
+  # ---------------------------------------------------------------------------
+  # PagerDuty — critical pipeline failures
+  # ---------------------------------------------------------------------------
+  pagerduty:
+    - name: critical-alerts
+      enabled: true
+      auth:
+        integration_key_file: "/etc/secrets/pagerduty/critical-alerts/integration_key"
+      severity: critical
+      acknowledge_on_running: false
+      when: 'event.Namespace == "production" && stateIn("failure", "error")'
+
+    - name: staging-alerts
+      enabled: true
+      auth:
+        integration_key_file: "/etc/secrets/pagerduty/staging-alerts/integration_key"
+      severity: warning
+      acknowledge_on_running: false
+      when: 'event.Namespace == "staging" && stateIn("failure", "error")'

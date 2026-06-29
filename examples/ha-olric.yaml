@@ -1,0 +1,140 @@
+# Tekton Events Relay — High-Availability with Olric (Embedded)
+#
+# Production-ready configuration for multi-replica deployments using the
+# embedded Olric distributed cache. Relay pods form a gossip cluster via
+# memberlist — no external state backend deployment required. The Helm
+# chart creates a headless Service for peer discovery automatically.
+#
+# Prerequisites:
+#   1. Install with 3 replicas and a headless Service:
+#        helm install tekton-events-relay \
+#          oci://ghcr.io/fabioluciano/charts/tekton-events-relay \
+#          --namespace tekton-events-relay --create-namespace \
+#          --set replicaCount=3
+#
+# To use this file:
+#   helm install tekton-events-relay \
+#     oci://ghcr.io/fabioluciano/charts/tekton-events-relay \
+#     --namespace tekton-events-relay --create-namespace \
+#     -f ha-olric.yaml
+
+# =============================================================================
+# HTTP SERVER
+# =============================================================================
+server:
+  addr: ":8080"
+  metrics_addr: ":9090"
+  read_timeout_sec: 10
+  write_timeout_sec: 10
+  shutdown_timeout_sec: 30
+  max_body_size: 1048576  # 1MB
+
+# =============================================================================
+# GLOBAL SETTINGS
+# =============================================================================
+dashboard_url: "https://tekton-dashboard.example.com"
+dedupe_size: 10000
+max_concurrency: 100
+handler_timeout: 10s
+
+# =============================================================================
+# RETRY POLICY
+# =============================================================================
+retry:
+  max_attempts: 4
+  initial_backoff: 250ms
+  max_backoff: 30s
+
+# =============================================================================
+# STATE BACKEND — Olric (embedded distributed cache, zero extra deployments)
+# =============================================================================
+store:
+  backend: olric
+  ttl: 1h
+  olric:
+    bind_addr: "0.0.0.0"
+    bind_port: 3320
+    memberlist_port: 3322
+    # Peers discovered via the headless Service created by the Helm chart.
+    # Format: <pod-ordinal>.<headless-service>.<namespace>:<memberlist_port>
+    peers:
+      - "tekton-events-relay-0.tekton-events-relay:3322"
+      - "tekton-events-relay-1.tekton-events-relay:3322"
+      - "tekton-events-relay-2.tekton-events-relay:3322"
+    env: lan
+
+# =============================================================================
+# DEAD LETTER QUEUE
+# =============================================================================
+dlq:
+  enabled: true
+  path: /var/lib/tekton-events-relay/dlq.jsonl
+  max_size_bytes: 10485760  # 10MB
+
+# =============================================================================
+# EVENT FILTER
+# =============================================================================
+filter:
+  allow_taskrun: true
+  allow_pipelinerun: true
+  allow_customrun: false
+  allow_eventlistener: false
+  ignore_unknown: true
+
+# =============================================================================
+# EVENT ACCUMULATOR
+# =============================================================================
+accumulator:
+  enabled: true
+  ttl: 10m
+  max_size: 1000
+  provider:
+    name: github
+
+# =============================================================================
+# LOGGING
+# =============================================================================
+logging:
+  level: info
+  verbose:
+    caller: false
+    http_calls: false
+    payloads: false
+
+# =============================================================================
+# TRACING
+# =============================================================================
+tracing:
+  endpoint: ""
+  service_name: "tekton-events-relay"
+
+# =============================================================================
+# SCM PROVIDERS (disabled — enable and configure auth for your environment)
+# =============================================================================
+scm:
+  github:
+    - name: github
+      enabled: false
+      auth:
+        secret_file: "/etc/secrets/github/token"
+      actions:
+        - name: commit-status
+          type: commit_status
+          enabled: false
+        - name: pr-summary
+          type: pr_comment
+          enabled: false
+          mode: upsert
+          when: 'isPipelineRun() && stateIn("running", "success", "failure")'
+
+# =============================================================================
+# NOTIFIERS (disabled — enable and configure auth for your environment)
+# =============================================================================
+notifiers:
+  slack:
+    - name: alerts
+      enabled: false
+      auth:
+        webhook_url_file: "/etc/secrets/slack/webhook_url"
+      channel: "#ci-notifications"
+      when: 'stateIn("failure", "error")'

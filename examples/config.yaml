@@ -1055,6 +1055,19 @@ notifiers:
       when: 'isPipelineRun() && event.PipelineName.startsWith("deploy-")'
 
   # ---------------------------------------------------------------------------
+  # Opsgenie — create alerts on failure/error, close on success
+  # Alias "tekton-relay:{RunID}" ensures one alert per pipeline run.
+  # ---------------------------------------------------------------------------
+  opsgenie:
+    - name: opsgenie
+      enabled: false
+      auth:
+        api_key_file: "/etc/secrets/opsgenie/api_key"
+      # team_name: "platform-team"    # optional: assign team responder
+      # priority: P3                  # P1-P5, default P3
+      when: 'stateIn("failure", "error")'
+
+  # ---------------------------------------------------------------------------
   # Email (SMTP) — subject and body are required templates
   # ---------------------------------------------------------------------------
   email:

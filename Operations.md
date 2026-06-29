@@ -7,7 +7,7 @@ Everything you need to run the relay reliably in production: scaling, shared sta
 Two components hold state: the **deduper** (drops Tekton retransmissions by CloudEvent ID) and the **accumulator** (buffers TaskRuns per PipelineRun for summary comments). The `store` config selects where that state lives:
 
 | | `memory` (default) | `valkey` | `olric` |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | Extra infrastructure | none | 1 small Valkey/RESP server | none (embedded in relay pods) |
 | Correct with N replicas | ❌ per-pod | ✅ | ✅ |
 | Survives pod restart | ❌ | ✅ | partial (rolling updates yes, full restart no) |
@@ -68,6 +68,108 @@ The new config is validated first; an invalid config is rejected and the current
 The webhook, grafana, sentry and jira notifiers go further: with a static credential they **re-read the mounted secret file on every request**, so a rotated Secret takes effect immediately — no config change or `SIGHUP` required. The webhook and Jira notifiers can also use OAuth2 client credentials (`auth.oauth2` + `token_url`, `grant_type` client_credentials or refresh_token), where the access token is fetched and **auto-refreshed before expiry**, so a long-running pod never serves a stale token. (Grafana/Sentry have no OAuth2 client-credentials path — their APIs use a service-account / auth token — so they rely on the secret re-read.)
 
 Sections that still require a restart (a warning is logged if they change): `server`, `store`, `dlq`, `logging`, `tracing`.
+
+## Secret rotation without downtime
+
+The relay is designed so that credential rotation never forces a pod restart. Three mechanisms work together:
+
+### 1. FileTokenSource re-reads on every request
+
+All token-based notifiers (webhook, grafana, sentry, jira) and the shared SCM `BaseClient` store a `secrets.FileTokenSource` rather than a resolved string. Every call to `Token(ctx)` re-reads the mounted file from disk:
+
+```go
+// internal/secrets/file_token.go
+func (f *FileTokenSource) Token(_ context.Context) (string, error) {
+    return ResolveWithReader(f.path, f.reader, nil)
+}
+```
+
+The read is cheap — Kubernetes mounts secrets on an in-memory tmpfs, not a real disk. This means a rotated Secret takes effect on the **next request** after the kubelet updates the mounted file, with no config reload or `SIGHUP` required.
+
+### 2. OAuth2 auto-refresh
+
+Providers configured with `auth.oauth2` (GitLab, Gitea, Bitbucket, Jira, generic webhook) use an `x/oauth2` TokenSource that caches the access token and re-fetches it from the token endpoint **before expiry**:
+
+```go
+// internal/notifier/scm/oauth2/client.go — Token() delegates to the
+// x/oauth2 TokenSource, which refreshes automatically.
+func (c *Client) Token(_ context.Context) (string, error) {
+    tok, err := c.ts.Token()
+    // ...
+    return tok.AccessToken, nil
+}
+```
+
+A long-running pod never serves a stale OAuth2 access token. If you rotate the `client_secret`, the next refresh cycle picks it up (subject to the kubelet propagation delay below).
+
+### 3. Kubernetes volume propagation
+
+The relay's Helm chart mounts secrets as **projected volumes** (the default `secretRef` mechanism). Kubernetes watches the Secret object and updates the mounted file in place:
+
+| Mount type | Propagates rotation? | Delay |
+| --- | --- | --- |
+| Projected / volume (default) | ✅ | kubelet sync period, typically **≤60 s** |
+| `subPath` mount | ❌ | **Never** — the file is a one-time copy; the pod must restart |
+
+**Rule of thumb:** never use `subPath` for secrets the relay needs to read at runtime. The chart's `secretRef` pattern avoids this automatically.
+
+### Step-by-step: rotate a secret
+
+This procedure works for any credential the relay uses (GitHub PAT, Slack webhook URL, Grafana API token, etc.). Replace `<provider>` and `<instance>` with your config names.
+
+**1. Update the Kubernetes Secret:**
+
+```bash
+# Option A: imperative update
+kubectl create secret generic <provider>-<instance> \
+  --namespace tekton-events-relay \
+  --from-literal=token="ghp_NEW_TOKEN_HERE" \
+  --dry-run=client -o yaml | kubectl apply -f -
+
+# Option B: edit directly
+kubectl edit secret <provider>-<instance> -n tekton-events-relay
+```
+
+**2. Wait for kubelet propagation (≤60 s):**
+
+No action needed. The kubelet detects the Secret change and updates the mounted file. You can verify:
+
+```bash
+# Check the mounted file timestamp inside the pod
+kubectl exec deploy/tekton-events-relay -n tekton-events-relay -- \
+  stat -c '%Y %y' /etc/secrets/<provider>/<instance>/token
+```
+
+**3. Verify the relay is using the new credential:**
+
+```bash
+# Check for auth errors in the last minute
+kubectl logs deploy/tekton-events-relay -n tekton-events-relay --since=1m | \
+  grep -i 'unauthorized\|401\|403\|token'
+
+# Or trigger a test event and watch the handler succeed
+curl -s http://relay:8080/readyz | jq '.handlers'
+```
+
+**4. (Optional) Replay events that failed during rotation:**
+
+If there's a brief window where the old token expired but the new one hasn't propagated:
+
+```bash
+# Inspect the DLQ
+curl -s http://relay:8080/api/v1/dlq | jq '.[] | select(.cause | test("auth|token|401"))'
+
+# Replay all failed events
+curl -s -X POST http://relay:8080/api/v1/dlq/replay
+```
+
+### What about OAuth2 client_secret rotation?
+
+The same procedure applies. Update the Secret that holds `client_secret`, wait ≤60 s for propagation. The next time the `x/oauth2` TokenSource refreshes the access token, it reads the new `client_secret` from the mounted file (via `FileTokenSource`). No restart, no config reload.
+
+### What about config reload (`SIGHUP`)?
+
+You **don't** need `SIGHUP` for secret rotation. The hot reload path is for changes to the config YAML itself (adding/removing providers, changing CEL expressions, etc.). Secret values are resolved per-request, not at config load time.
 
 ## Security hardening
 

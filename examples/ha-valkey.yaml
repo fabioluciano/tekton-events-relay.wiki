@@ -1,0 +1,135 @@
+# Tekton Events Relay — High-Availability with Valkey
+#
+# Production-ready configuration for multi-replica deployments using a
+# RESP-compatible state backend (Valkey/KeyDB). The Valkey instance stores
+# deduplication state and accumulator buffers, so all replicas share the
+# same view of which events have been processed.
+#
+# Prerequisites:
+#   1. Deploy a Valkey instance (or use the Helm chart's embedded subchart)
+#   2. Create a Kubernetes Secret with the Valkey password:
+#        kubectl create secret generic valkey-password \
+#          --from-literal=password=<your-valkey-password>
+#   3. Install with 3 replicas:
+#        helm install tekton-events-relay ... --set replicaCount=3
+#
+# To use this file:
+#   helm install tekton-events-relay \
+#     oci://ghcr.io/fabioluciano/charts/tekton-events-relay \
+#     --namespace tekton-events-relay --create-namespace \
+#     -f ha-valkey.yaml
+
+# =============================================================================
+# HTTP SERVER
+# =============================================================================
+server:
+  addr: ":8080"
+  metrics_addr: ":9090"
+  read_timeout_sec: 10
+  write_timeout_sec: 10
+  shutdown_timeout_sec: 30
+  max_body_size: 1048576  # 1MB
+
+# =============================================================================
+# GLOBAL SETTINGS
+# =============================================================================
+dashboard_url: "https://tekton-dashboard.example.com"
+dedupe_size: 10000
+max_concurrency: 100
+handler_timeout: 10s
+
+# =============================================================================
+# RETRY POLICY
+# =============================================================================
+retry:
+  max_attempts: 4
+  initial_backoff: 250ms
+  max_backoff: 30s
+
+# =============================================================================
+# STATE BACKEND — Valkey (shared across replicas)
+# =============================================================================
+store:
+  backend: valkey
+  ttl: 1h
+  valkey:
+    address: "valkey.tekton-events-relay.svc:6379"
+    password_file: /etc/secrets/valkey/password
+    db: 0
+    key_prefix: "ter:"
+
+# =============================================================================
+# DEAD LETTER QUEUE
+# =============================================================================
+dlq:
+  enabled: true
+  path: /var/lib/tekton-events-relay/dlq.jsonl
+  max_size_bytes: 10485760  # 10MB
+
+# =============================================================================
+# EVENT FILTER
+# =============================================================================
+filter:
+  allow_taskrun: true
+  allow_pipelinerun: true
+  allow_customrun: false
+  allow_eventlistener: false
+  ignore_unknown: true
+
+# =============================================================================
+# EVENT ACCUMULATOR — aggregates TaskRuns into pipeline summary comments
+# =============================================================================
+accumulator:
+  enabled: true
+  ttl: 10m
+  max_size: 1000
+  provider:
+    name: github
+
+# =============================================================================
+# LOGGING
+# =============================================================================
+logging:
+  level: info
+  verbose:
+    caller: false
+    http_calls: false
+    payloads: false
+
+# =============================================================================
+# TRACING
+# =============================================================================
+tracing:
+  endpoint: ""
+  service_name: "tekton-events-relay"
+
+# =============================================================================
+# SCM PROVIDERS (disabled — enable and configure auth for your environment)
+# =============================================================================
+scm:
+  github:
+    - name: github
+      enabled: false
+      auth:
+        secret_file: "/etc/secrets/github/token"
+      actions:
+        - name: commit-status
+          type: commit_status
+          enabled: false
+        - name: pr-summary
+          type: pr_comment
+          enabled: false
+          mode: upsert
+          when: 'isPipelineRun() && stateIn("running", "success", "failure")'
+
+# =============================================================================
+# NOTIFIERS (disabled — enable and configure auth for your environment)
+# =============================================================================
+notifiers:
+  slack:
+    - name: alerts
+      enabled: false
+      auth:
+        webhook_url_file: "/etc/secrets/slack/webhook_url"
+      channel: "#ci-notifications"
+      when: 'stateIn("failure", "error")'
